@@ -90,6 +90,20 @@ jobs:
         if: steps.packager-cache.outputs.cache-hit != 'true'
         run: cargo install cargo-packager --locked --version 0.11.8
 
+      # cargo-packager 0.11.8 downloads AppRun with mode 0764. Current
+      # appimagetool rejects an AppDir whose AppRun other users cannot
+      # execute, so seed the cache with 0755 before packaging.
+      - name: Fix AppRun permissions
+        run: |
+          set -euo pipefail
+          apprun="$HOME/.cache/.cargo-packager/AppImage/AppRun-x86_64"
+          mkdir -p "$(dirname "$apprun")"
+          if [ ! -f "$apprun" ]; then
+            curl -fsSL -o "$apprun" \
+              https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          fi
+          chmod 0755 "$apprun"
+
       - name: Build Linux packages
         run: cargo packager --release
 
