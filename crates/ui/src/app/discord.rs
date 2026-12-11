@@ -84,6 +84,7 @@ pub(crate) enum SendBatchNotice {
     Queued { count: usize, skipped: usize },
     QueuedWithoutSkipped { count: usize },
     Waiting,
+    WaitingWithSkipped { skipped: usize },
     None,
 }
 
@@ -104,7 +105,13 @@ impl SendBatchNotice {
                 }
             }
         } else if summary.already_active > 0 {
-            Self::Waiting
+            if summary.skipped > 0 {
+                Self::WaitingWithSkipped {
+                    skipped: summary.skipped,
+                }
+            } else {
+                Self::Waiting
+            }
         } else {
             Self::None
         }
@@ -715,6 +722,13 @@ impl App {
                 cx,
             ),
             SendBatchNotice::Waiting => self.toast_info(tr!("photos.action.discord_waiting"), cx),
+            SendBatchNotice::WaitingWithSkipped { skipped } => self.toast_info(
+                tr_args!(
+                    "photos.action.discord_batch_waiting_skipped",
+                    skipped = skipped
+                ),
+                cx,
+            ),
             SendBatchNotice::None => {
                 self.toast_warning(tr!("photos.action.discord_batch_none"), cx)
             }
@@ -979,6 +993,14 @@ mod tests {
                 queued: 0,
                 already_active: 2,
                 skipped: 1,
+            }),
+            SendBatchNotice::WaitingWithSkipped { skipped: 1 }
+        );
+        assert_eq!(
+            SendBatchNotice::from_summary(SendBatchSummary {
+                queued: 0,
+                already_active: 2,
+                skipped: 0,
             }),
             SendBatchNotice::Waiting
         );
