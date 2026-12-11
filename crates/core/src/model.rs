@@ -508,6 +508,17 @@ impl SendStatus {
     }
 }
 
+/// Outcome of queueing manual photo sends for a selection.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SendBatchSummary {
+    /// New pending rows plus waiting rows promoted to pending.
+    pub queued: usize,
+    /// Photos whose existing row is already pending or processing.
+    pub already_active: usize,
+    /// IDs that do not exist, are missing, or are being deleted.
+    pub skipped: usize,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SendSource {
     Original,

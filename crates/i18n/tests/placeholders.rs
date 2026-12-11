@@ -133,6 +133,12 @@ const CALL_SITES: &[(&str, &[&str])] = &[
     ("notifications.import.resume", &["count"]),
     ("notifications.import.scan_failed", &["count"]),
     ("notifications.import.skipped", &["count"]),
+    ("photos.action.discord_batch_queued", &["count"]),
+    (
+        "photos.action.discord_batch_queued_skipped",
+        &["count", "skipped"],
+    ),
+    ("photos.action.discord_batch_waiting_skipped", &["skipped"]),
     ("photos.action.open_folder_error", &["error"]),
     ("photos.context_menu.copy_path_done_count", &["count"]),
     ("photos.context_menu.copy_path_error", &["error"]),

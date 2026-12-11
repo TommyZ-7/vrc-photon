@@ -51,6 +51,50 @@ impl Db {
         Ok(Some(self.conn.last_insert_rowid()))
     }
 
+    /// Queues one manual photo send per eligible photo in `photo_ids`.
+    ///
+    /// IDs that do not exist, are missing, or are being deleted are skipped. A waiting row is promoted
+    /// to pending without changing its origin; a pending or processing row is
+    /// counted as already active. The whole selection is one immediate
+    /// transaction, so a failure cannot leave a partial batch behind.
+    pub fn enqueue_photo_sends(
+        &self,
+        photo_ids: &[i64],
+        origin: SendOrigin,
+    ) -> Result<SendBatchSummary> {
+        if photo_ids.is_empty() {
+            return Ok(SendBatchSummary::default());
+        }
+        self.in_transaction(|db| {
+            let mut summary = SendBatchSummary::default();
+            let mut status_stmt = db
+                .conn
+                .prepare_cached("SELECT status FROM photos WHERE id = ?1")?;
+            for &photo_id in photo_ids {
+                let status: Option<String> = status_stmt
+                    .query_row(params![photo_id], |row| row.get(0))
+                    .optional()?;
+                match status.as_deref().map(PhotoStatus::parse) {
+                    None | Some(PhotoStatus::Deleting | PhotoStatus::Missing) => {
+                        summary.skipped += 1;
+                        continue;
+                    }
+                    Some(_) => {}
+                }
+                let queued = db
+                    .enqueue_send(photo_id, SendKind::Photo, origin, SendStatus::Pending)?
+                    .is_some()
+                    || db.start_waiting_send(photo_id)?;
+                if queued {
+                    summary.queued += 1;
+                } else {
+                    summary.already_active += 1;
+                }
+            }
+            Ok(summary)
+        })
+    }
+
     /// Queues a webhook test send. Test rows have no photo, so they are never
     /// covered by the per-photo dedupe index.
     pub fn enqueue_test_send(&self) -> Result<i64> {

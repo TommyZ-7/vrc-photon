@@ -4,7 +4,9 @@
 use super::photos::*;
 use super::*;
 use crate::ai::{NewPhotoAi, PluginInstallation};
-use crate::model::{DeletionReason, DeletionStatus, NewPhoto, PhotoPlayer, PhotoStatus};
+use crate::model::{
+    DeletionReason, DeletionStatus, NewPhoto, PhotoPlayer, PhotoStatus, SendBatchSummary,
+};
 use crate::queue::{QueueFeature, QueueState};
 use vrc_photon_ai_protocol::{
     Catalog, ModelState, TagDefinition, TaggingErrorCode, TaggingJobStatus, TaggingStage,
@@ -5938,6 +5940,119 @@ fn enqueue_send_dedupes_active_rows_and_allows_resend_after_terminal() {
         )
         .unwrap();
     assert!(again.is_some());
+}
+
+#[test]
+fn enqueue_photo_sends_queues_each_eligible_photo_once() {
+    let db = Db::open_in_memory().unwrap();
+    let first = seed_photo(&db);
+    let second = seed_other_photo(&db);
+    let third = seed_photo_at(&db, "/photos/c.png");
+
+    let summary = db
+        .enqueue_photo_sends(&[first, second, third, 999_999], SendOrigin::Manual)
+        .unwrap();
+
+    assert_eq!(summary.queued, 3);
+    assert_eq!(summary.already_active, 0);
+    assert_eq!(summary.skipped, 1);
+    for photo in [first, second, third] {
+        let entry = db.active_send_for_photo(photo).unwrap().unwrap();
+        assert_eq!(entry.status, SendStatus::Pending);
+        assert_eq!(entry.origin, SendOrigin::Manual);
+    }
+
+    let again = db
+        .enqueue_photo_sends(&[first, second, third], SendOrigin::Manual)
+        .unwrap();
+    assert_eq!(again.queued, 0);
+    assert_eq!(again.already_active, 3);
+    assert_eq!(again.skipped, 0);
+    assert_eq!(db.count_pending_sends().unwrap(), 3);
+}
+
+#[test]
+fn enqueue_photo_sends_promotes_waiting_and_keeps_active_rows() {
+    let db = Db::open_in_memory().unwrap();
+    let waiting = seed_photo(&db);
+    let pending = seed_other_photo(&db);
+    let fresh = seed_photo_at(&db, "/photos/c.png");
+
+    let waiting_id = db
+        .enqueue_send(
+            waiting,
+            SendKind::Photo,
+            SendOrigin::Auto,
+            SendStatus::Waiting,
+        )
+        .unwrap()
+        .unwrap();
+    let pending_id = db
+        .enqueue_send(
+            pending,
+            SendKind::Photo,
+            SendOrigin::Manual,
+            SendStatus::Pending,
+        )
+        .unwrap()
+        .unwrap();
+
+    let summary = db
+        .enqueue_photo_sends(&[waiting, pending, fresh], SendOrigin::Manual)
+        .unwrap();
+
+    assert_eq!(summary.queued, 2);
+    assert_eq!(summary.already_active, 1);
+    assert_eq!(summary.skipped, 0);
+
+    let promoted = db.send_entry_by_id(waiting_id).unwrap().unwrap();
+    assert_eq!(promoted.status, SendStatus::Pending);
+    assert_eq!(promoted.origin, SendOrigin::Auto);
+    assert_eq!(
+        db.send_entry_by_id(pending_id).unwrap().unwrap().status,
+        SendStatus::Pending
+    );
+    assert_eq!(
+        db.active_send_for_photo(fresh).unwrap().unwrap().status,
+        SendStatus::Pending
+    );
+}
+
+#[test]
+fn enqueue_photo_sends_skips_missing_and_deleting_photos() {
+    let db = Db::open_in_memory().unwrap();
+    let present = seed_photo(&db);
+    let missing = seed_other_photo(&db);
+    let deleted = seed_photo_at(&db, "/photos/c.png");
+
+    db.conn
+        .execute(
+            "UPDATE photos SET status = 'missing' WHERE id = ?1",
+            params![missing],
+        )
+        .unwrap();
+    db.request_deletion(&[deleted], DeletionReason::Manual, false)
+        .unwrap();
+
+    let summary = db
+        .enqueue_photo_sends(&[present, missing, deleted], SendOrigin::Manual)
+        .unwrap();
+
+    assert_eq!(summary.queued, 1);
+    assert_eq!(summary.already_active, 0);
+    assert_eq!(summary.skipped, 2);
+    assert!(db.active_send_for_photo(present).unwrap().is_some());
+    assert!(db.active_send_for_photo(missing).unwrap().is_none());
+    assert!(db.active_send_for_photo(deleted).unwrap().is_none());
+}
+
+#[test]
+fn enqueue_photo_sends_returns_empty_summary_for_no_ids() {
+    let db = Db::open_in_memory().unwrap();
+    assert_eq!(
+        db.enqueue_photo_sends(&[], SendOrigin::Manual).unwrap(),
+        SendBatchSummary::default()
+    );
 }
 
 #[test]
