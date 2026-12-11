@@ -10,7 +10,9 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::*;
 use vrc_photon_core::discord::{WebhookUrlError, validate_webhook_url};
-use vrc_photon_core::model::{PhotoStatus, SendHistoryEntry, SendKind, SendOrigin, SendStatus};
+use vrc_photon_core::model::{
+    PhotoStatus, SendBatchSummary, SendHistoryEntry, SendKind, SendOrigin, SendStatus,
+};
 use vrc_photon_core::settings::{
     AppSettings, AutoMode, AutoScope, clear_discord_webhook, save_discord_webhook,
 };
@@ -72,6 +74,39 @@ pub(crate) fn manual_send_toast(result: Result<bool, DiscordSendGuardError>) -> 
         }
         Err(DiscordSendGuardError::InvalidWebhook) => {
             tr!("integrations.discord.webhook.invalid_url")
+        }
+    }
+}
+
+/// One toast for a multi-photo manual send.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SendBatchNotice {
+    Queued { count: usize, skipped: usize },
+    QueuedWithoutSkipped { count: usize },
+    Waiting,
+    None,
+}
+
+impl SendBatchNotice {
+    /// Queued counts win over already-active counts. A selection with nothing
+    /// queued and only active rows is reported as waiting; when every photo was
+    /// skipped, the warning says no photo can be sent.
+    pub(crate) fn from_summary(summary: SendBatchSummary) -> Self {
+        if summary.queued > 0 {
+            if summary.skipped > 0 {
+                Self::Queued {
+                    count: summary.queued,
+                    skipped: summary.skipped,
+                }
+            } else {
+                Self::QueuedWithoutSkipped {
+                    count: summary.queued,
+                }
+            }
+        } else if summary.already_active > 0 {
+            Self::Waiting
+        } else {
+            Self::None
         }
     }
 }
@@ -618,6 +653,74 @@ impl App {
         false
     }
 
+    /// Queues every selected photo for a manual Discord send.
+    ///
+    /// A single-photo selection keeps the existing per-photo feedback. A multi
+    /// selection reports one summary so a large selection does not spam toasts
+    /// or reload the queue once per photo.
+    pub(crate) fn enqueue_photo_sends(
+        &mut self,
+        photo_ids: &[i64],
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if let [photo_id] = photo_ids {
+            return self.enqueue_photo_send(*photo_id, cx);
+        }
+        if photo_ids.is_empty() {
+            return false;
+        }
+        if let Err(error) = discord_send_guard(&self.settings.current, self.discord_url.as_deref())
+        {
+            self.toast_warning(manual_send_toast(Err(error)), cx);
+            self.switch_screen(Screen::Integrations, cx);
+            return true;
+        }
+        match self.db.enqueue_photo_sends(photo_ids, SendOrigin::Manual) {
+            Ok(summary) => {
+                if summary.queued > 0 {
+                    self.reload_send_history(cx);
+                    self.refresh_queue(cx);
+                    self.send_wake_sends(cx);
+                }
+                self.toast_send_batch_summary(summary, cx);
+            }
+            Err(error) => {
+                tracing::warn!(
+                    %error,
+                    count = photo_ids.len(),
+                    "cannot enqueue Discord photo sends"
+                );
+                self.toast_error(
+                    format!("{}: {error}", tr!("photos.action.discord_error")),
+                    cx,
+                );
+            }
+        }
+        cx.notify();
+        false
+    }
+
+    fn toast_send_batch_summary(&mut self, summary: SendBatchSummary, cx: &mut Context<Self>) {
+        match SendBatchNotice::from_summary(summary) {
+            SendBatchNotice::Queued { count, skipped } => self.toast_success(
+                tr_args!(
+                    "photos.action.discord_batch_queued_skipped",
+                    count = count,
+                    skipped = skipped
+                ),
+                cx,
+            ),
+            SendBatchNotice::QueuedWithoutSkipped { count } => self.toast_success(
+                tr_args!("photos.action.discord_batch_queued", count = count),
+                cx,
+            ),
+            SendBatchNotice::Waiting => self.toast_info(tr!("photos.action.discord_waiting"), cx),
+            SendBatchNotice::None => {
+                self.toast_warning(tr!("photos.action.discord_batch_none"), cx)
+            }
+        }
+    }
+
     pub(crate) fn retry_failed_send(&mut self, id: i64, cx: &mut Context<Self>) {
         self.retry_send(id, cx);
     }
@@ -672,12 +775,13 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::{
-        DiscordSendGuardError, apply_discord_auto_mode, auto_activation_for_feature_resume,
-        auto_activation_for_webhook_resume, discord_backlog_available, discord_send_guard,
-        manual_send_toast, needs_discord_consent, normalized_destination, waiting_release_toast,
-        webhook_error_key,
+        DiscordSendGuardError, SendBatchNotice, apply_discord_auto_mode,
+        auto_activation_for_feature_resume, auto_activation_for_webhook_resume,
+        discord_backlog_available, discord_send_guard, manual_send_toast, needs_discord_consent,
+        normalized_destination, waiting_release_toast, webhook_error_key,
     };
     use vrc_photon_core::discord::{WebhookUrlError, mask_webhook_url, validate_webhook_url};
+    use vrc_photon_core::model::SendBatchSummary;
     use vrc_photon_core::settings::{AppSettings, AutoBehavior, AutoMode};
     use vrc_photon_i18n::{tr, tr_args};
 
@@ -846,6 +950,45 @@ mod tests {
         assert_eq!(
             manual_send_toast(Err(DiscordSendGuardError::MissingWebhook)),
             tr!("photos.action.discord_missing_webhook")
+        );
+    }
+
+    #[test]
+    fn batch_send_notice_covers_queued_waiting_and_skipped() {
+        assert_eq!(
+            SendBatchNotice::from_summary(SendBatchSummary {
+                queued: 3,
+                already_active: 0,
+                skipped: 2,
+            }),
+            SendBatchNotice::Queued {
+                count: 3,
+                skipped: 2
+            }
+        );
+        assert_eq!(
+            SendBatchNotice::from_summary(SendBatchSummary {
+                queued: 3,
+                already_active: 1,
+                skipped: 0,
+            }),
+            SendBatchNotice::QueuedWithoutSkipped { count: 3 }
+        );
+        assert_eq!(
+            SendBatchNotice::from_summary(SendBatchSummary {
+                queued: 0,
+                already_active: 2,
+                skipped: 1,
+            }),
+            SendBatchNotice::Waiting
+        );
+        assert_eq!(
+            SendBatchNotice::from_summary(SendBatchSummary {
+                queued: 0,
+                already_active: 0,
+                skipped: 4,
+            }),
+            SendBatchNotice::None
         );
     }
 

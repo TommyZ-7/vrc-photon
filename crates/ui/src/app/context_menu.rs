@@ -62,7 +62,7 @@ impl ContextMenuEnablement {
     fn new(selection_len: usize, discord_ready: bool, ai_enabled: bool, ai_ready: bool) -> Self {
         Self {
             compress_clipboard: selection_len == 1,
-            discord: selection_len == 1 && discord_ready,
+            discord: discord_ready,
             ai: ai_enabled && ai_ready,
         }
     }
@@ -145,9 +145,7 @@ impl PhotoApp {
         } else {
             tr!("photos.context_menu.compress_clipboard")
         };
-        let discord_label = if selection_len != 1 {
-            tr!("photos.context_menu.discord_single_only")
-        } else if !discord_ready {
+        let discord_label = if !discord_ready {
             tr!("photos.context_menu.discord_unavailable")
         } else {
             tr!("photos.action.discord_send")
@@ -169,6 +167,7 @@ impl PhotoApp {
             let app_for_tag = app.clone();
             let app_for_copy = app.clone();
             let app_for_open = app;
+            let discord_ids = selection.clone();
             let copy_ids = selection.clone();
             let ai_ids = selection;
             menu.action_context(action_context)
@@ -223,7 +222,7 @@ impl PhotoApp {
                         .on_click(move |_, _window, cx| {
                             if let Some(app) = app_for_discord.upgrade() {
                                 app.update(cx, |app, cx| {
-                                    app.enqueue_photo_send(anchor_photo, cx);
+                                    app.enqueue_photo_sends(&discord_ids, cx);
                                 });
                             }
                         }),
@@ -565,7 +564,7 @@ mod tests {
 
         let multi = ContextMenuEnablement::new(3, true, true, true);
         assert!(!multi.compress_clipboard);
-        assert!(!multi.discord);
+        assert!(multi.discord);
         assert!(multi.ai);
 
         assert!(
