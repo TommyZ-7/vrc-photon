@@ -53,7 +53,7 @@ impl Db {
 
     /// Queues one manual photo send per eligible photo in `photo_ids`.
     ///
-    /// Missing, deleting, and unknown IDs are skipped. A waiting row is promoted
+    /// IDs that do not exist, are missing, or are being deleted are skipped. A waiting row is promoted
     /// to pending without changing its origin; a pending or processing row is
     /// counted as already active. The whole selection is one immediate
     /// transaction, so a failure cannot leave a partial batch behind.
@@ -81,12 +81,11 @@ impl Db {
                     }
                     Some(_) => {}
                 }
-                if db
+                let queued = db
                     .enqueue_send(photo_id, SendKind::Photo, origin, SendStatus::Pending)?
                     .is_some()
-                {
-                    summary.queued += 1;
-                } else if db.start_waiting_send(photo_id)? {
+                    || db.start_waiting_send(photo_id)?;
+                if queued {
                     summary.queued += 1;
                 } else {
                     summary.already_active += 1;
