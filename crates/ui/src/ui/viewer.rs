@@ -12,6 +12,7 @@ use vrc_photon_i18n::tr;
 use crate::app::{App, effective_motion_fps};
 use crate::state::display_image::{display_key, thumbnail_placeholder_label};
 use crate::state::viewer::{ViewerMorph, ViewerStill, minimap_size, morph_radius_plan};
+use crate::ui::chrome::drag_exempt;
 use crate::ui::components::{ButtonState, ButtonTone, full_image_layer, thumbnail_layer};
 use crate::ui::theme::*;
 
@@ -119,36 +120,43 @@ impl App {
             |this, window, cx| this.toggle_quick_look_details(window, cx),
         );
 
-        let top_bar = h_flex()
+        let top_bar = TitleBar::new()
             .h(px(VIEWER_TOP_BAR))
             .flex_shrink_0()
-            .px(px(20.))
-            .gap(px(10.))
-            .items_center()
+            .pl(px(20.))
+            .pr(px(8.))
             .bg(rgba(with_alpha(p.panel_header, 0x99)))
-            .border_b_1()
             .border_color(rgba(p.line_soft))
-            .key_context("viewer_nav")
-            .child(close_button)
-            .child(prev_button)
-            .child(next_button)
             .child(
-                div()
+                h_flex()
                     .flex_1()
                     .min_w_0()
-                    .truncate()
-                    .text_size(px(12.))
-                    .text_color(rgb(p.muted))
-                    .child(photo.file_name.clone()),
-            )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .font_family("monospace")
-                    .text_color(rgb(p.muted))
-                    .child(format!("{percent}%")),
-            )
-            .child(details_button);
+                    .h_full()
+                    .items_center()
+                    .gap(px(10.))
+                    .pr(px(8.))
+                    .key_context("viewer_nav")
+                    .child(drag_exempt("viewer-close-drag", close_button))
+                    .child(drag_exempt("viewer-prev-drag", prev_button))
+                    .child(drag_exempt("viewer-next-drag", next_button))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(12.))
+                            .text_color(rgb(p.muted))
+                            .child(photo.file_name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .font_family("monospace")
+                            .text_color(rgb(p.muted))
+                            .child(format!("{percent}%")),
+                    )
+                    .child(drag_exempt("viewer-details-drag", details_button)),
+            );
 
         let previous_image = self.previous_image.clone();
         let key = display_key(&photo);
