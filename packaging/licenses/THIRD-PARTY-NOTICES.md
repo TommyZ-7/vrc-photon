@@ -3656,7 +3656,7 @@ the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
 ```
-### vrc-photon-ai-host 26.11.0, vrc-photon-ai-mock-sidecar 26.11.0, vrc-photon-ai-protocol 26.11.0, vrc-photon-core 26.11.0, vrc-photon-daemon 26.11.0, vrc-photon-i18n 26.11.0, vrc-photon-ipc 26.11.0, vrc-photon-mcp 26.11.0, vrc-photon-release-tool 26.11.0, vrc-photon-signing 26.11.0, vrc-photon-ui 26.11.0, vrc-photon-update 26.11.0
+### vrc-photon-ai-host 26.12.0, vrc-photon-ai-mock-sidecar 26.12.0, vrc-photon-ai-protocol 26.12.0, vrc-photon-core 26.12.0, vrc-photon-daemon 26.12.0, vrc-photon-i18n 26.12.0, vrc-photon-ipc 26.12.0, vrc-photon-mcp 26.12.0, vrc-photon-release-tool 26.12.0, vrc-photon-signing 26.12.0, vrc-photon-ui 26.12.0, vrc-photon-update 26.12.0
 
 ```
 GNU GENERAL PUBLIC LICENSE
