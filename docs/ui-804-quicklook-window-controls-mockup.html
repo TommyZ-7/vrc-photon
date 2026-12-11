@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VRC PhotoN — クイックルックのウィンドウ操作モック (#804)</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230d1420'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%238bcbff' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: dark;
+    --font: "Inter", "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    --text: #eef3fb;
+    --muted: #a3adbd;
+    --dim: #768196;
+    --faint: #5d687c;
+    --accent: #8bcbff;
+    --accent-strong: #5aa9ff;
+    --red: #ff8f9c;
+    --red-strong: #e5484d;
+    --green: #7ee2b8;
+    --amber: #f4c878;
+    --line: rgba(255, 255, 255, 0.105);
+    --line-strong: rgba(255, 255, 255, 0.17);
+    --line-soft: rgba(255, 255, 255, 0.065);
+    --panel: #0d1420;
+    --panel-deep: #0a1019;
+    --panel-inner: #111927;
+    --panel-header: #101725;
+    --r-card: 22px;
+    --r-inner: 16px;
+  }
+
+  * { box-sizing: border-box; }
+  html { overflow-x: hidden; }
+  body {
+    margin: 0;
+    min-width: 320px;
+    background: #05070d;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    background:
+      radial-gradient(ellipse 58% 54% at 10% 2%, rgba(54, 107, 255, 0.28), transparent 66%),
+      radial-gradient(ellipse 46% 52% at 92% 6%, rgba(255, 86, 181, 0.12), transparent 68%),
+      radial-gradient(ellipse 52% 48% at 64% 104%, rgba(30, 202, 178, 0.10), transparent 68%),
+      linear-gradient(140deg, #04060c 0%, #0a0f1e 44%, #060811 100%);
+  }
+
+  .page { width: min(1400px, calc(100% - 48px)); margin: 0 auto; padding: 44px 0 80px; }
+  .masthead { display: flex; align-items: flex-start; justify-content: space-between; gap: 28px; margin-bottom: 28px; }
+  .eyebrow { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+  .issue-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid rgba(139,203,255,.24); border-radius: 999px; background: rgba(139,203,255,.08); color: var(--accent); font-size: 10px; letter-spacing: .08em; }
+  h1 { margin: 11px 0 9px; font-size: clamp(25px, 3vw, 36px); line-height: 1.22; letter-spacing: -.035em; font-weight: 620; }
+  .lead { max-width: 760px; margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.8; }
+  .masthead-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 340px; padding-top: 32px; }
+  .meta-chip { padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.035); color: var(--dim); font-family: var(--mono); font-size: 10px; white-space: nowrap; }
+  .meta-chip b { color: var(--text); font-weight: 560; }
+
+  .card { border: 1px solid var(--line); border-radius: var(--r-card); background: linear-gradient(180deg, rgba(18, 25, 39, .92), rgba(10, 15, 26, .96)); box-shadow: 0 20px 56px rgba(0,0,0,.36), inset 0 1px 0 rgba(255,255,255,.055); }
+  .section { margin-top: 26px; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 0 2px 12px; }
+  .section-head h2 { margin: 0; font-size: 16px; font-weight: 620; letter-spacing: -.02em; }
+  .section-head p { margin: 0; color: var(--dim); font-size: 11px; }
+  .section-head .mono { font-family: var(--mono); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; }
+
+  .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 16px; }
+  .summary-item { padding: 14px 15px 15px; border: 1px solid var(--line-soft); border-radius: 14px; background: rgba(255,255,255,.026); }
+  .summary-item .k { display: flex; align-items: center; gap: 7px; color: var(--accent); font-family: var(--mono); font-size: 9px; letter-spacing: .1em; text-transform: uppercase; }
+  .summary-item .k i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 9px currentColor; }
+  .summary-item h3 { margin: 8px 0 4px; font-size: 13px; font-weight: 590; letter-spacing: -.01em; }
+  .summary-item p { margin: 0; color: var(--dim); font-size: 11.5px; line-height: 1.65; }
+
+  /* ---------- demo window ---------- */
+  .demo-stage { position: relative; padding: 18px; border-radius: var(--r-card); background: rgba(4, 6, 12, .55); border: 1px solid var(--line-soft); overflow: hidden; }
+  .demo-stage::before {
+    content: "";
+    position: absolute; inset: 0; pointer-events: none;
+    background-image: radial-gradient(rgba(255,255,255,.055) 1px, transparent 1px);
+    background-size: 18px 18px;
+    mask-image: linear-gradient(180deg, rgba(0,0,0,.5), transparent 70%);
+  }
+  .demo-toolbar { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 2px 12px; }
+  .demo-toolbar .hint { margin-left: auto; color: var(--faint); font-size: 10.5px; }
+  .toggle { display: inline-flex; align-items: center; gap: 7px; height: 29px; padding: 0 11px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.04); color: var(--muted); font-family: inherit; font-size: 11px; cursor: pointer; }
+  .toggle:hover { color: var(--text); background: rgba(255,255,255,.075); }
+  .toggle[aria-pressed="true"] { border-color: rgba(139,203,255,.42); background: rgba(139,203,255,.1); color: var(--accent); }
+  .toggle .switch { width: 22px; height: 12px; border-radius: 999px; background: rgba(255,255,255,.12); position: relative; }
+  .toggle .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); transition: transform .16s ease, background .16s ease; }
+  .toggle[aria-pressed="true"] .switch::after { transform: translateX(10px); background: var(--accent); }
+
+  .demo-window {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    height: 620px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 22px;
+    background: #07090d;
+    box-shadow: 0 34px 90px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08);
+    transition: border-radius .18s ease;
+  }
+  .demo-window.is-maximized { border-radius: 0; }
+  .demo-window.is-maximized .viewer-bar { border-radius: 0; }
+
+  .viewer-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 0 0 56px;
+    height: 56px;
+    padding: 0 8px 0 20px;
+    background: rgba(16, 23, 37, .68);
+    border-bottom: 1px solid rgba(255,255,255,.075);
+    border-radius: 22px 22px 0 0;
+    user-select: none;
+  }
+  .viewer-bar .bar-content { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 100%; }
+  .vbtn {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 28px; padding: 0 10px;
+    border: 1px solid rgba(255,255,255,.062);
+    border-radius: 8px;
+    background: rgba(255,255,255,.03);
+    color: var(--muted);
+    font-family: inherit; font-size: 11px; font-weight: 500; white-space: nowrap;
+    cursor: pointer;
+    transition: background .14s ease, color .14s ease, border-color .14s ease;
+  }
+  .vbtn:hover { background: rgba(255,255,255,.08); color: var(--text); }
+  .vbtn.primary { border-color: rgba(139,203,255,.25); background: rgba(139,203,255,.10); color: var(--accent); }
+  .vbtn.primary:hover { background: rgba(255,255,255,.09); color: var(--text); }
+  .viewer-file { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .viewer-percent { flex: 0 0 auto; color: var(--dim); font-family: var(--mono); font-size: 11px; }
+
+  .window-controls { display: flex; align-items: stretch; align-self: stretch; flex: 0 0 auto; margin-left: 2px; }
+  .winbtn {
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    width: 34px; height: 100%;
+    padding: 0; border: 0; background: transparent;
+    color: #c9d3e4; cursor: pointer;
+    transition: background .12s ease, color .12s ease;
+  }
+  .winbtn svg { width: 15px; height: 15px; display: block; }
+  .winbtn:hover { background: rgba(255,255,255,.09); color: var(--text); }
+  .winbtn.close:hover { background: var(--red-strong); color: #fff; }
+  .winbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+  .winbtn::after {
+    content: attr(data-tip);
+    position: absolute; top: calc(100% + 8px); right: 4px;
+    padding: 4px 7px; border: 1px solid var(--line); border-radius: 5px;
+    background: #05080f; color: var(--text); font-size: 10px; white-space: nowrap;
+    opacity: 0; pointer-events: none; transform: translateY(-3px);
+    transition: opacity .12s ease, transform .12s ease;
+    z-index: 30;
+  }
+  .winbtn:hover::after { opacity: 1; transform: translateY(0); }
+  .winbtn.close::after { right: 0; }
+
+  .viewer-body { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; background: #05070c; }
+  .photo-stage { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 22px; }
+  .photo {
+    position: relative;
+    width: 100%; height: 100%;
+    max-height: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    background:
+      radial-gradient(circle at 72% 20%, rgba(139,203,255,.55), transparent 26%),
+      radial-gradient(circle at 28% 8%, rgba(90,169,255,.5), transparent 30%),
+      linear-gradient(180deg, #152742 0%, #0c1428 45%, #070a13 100%);
+    box-shadow: inset 0 0 80px rgba(0,0,0,.55);
+  }
+  .photo::before {
+    content: "";
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(1px 1px at 12% 18%, rgba(255,255,255,.75), transparent 60%),
+      radial-gradient(1px 1px at 32% 8%, rgba(255,255,255,.45), transparent 60%),
+      radial-gradient(1.5px 1.5px at 58% 14%, rgba(255,255,255,.55), transparent 60%),
+      radial-gradient(1px 1px at 78% 6%, rgba(255,255,255,.6), transparent 60%),
+      radial-gradient(1px 1px at 90% 22%, rgba(255,255,255,.4), transparent 60%),
+      radial-gradient(1px 1px at 44% 26%, rgba(255,255,255,.5), transparent 60%);
+  }
+  .skyline { position: absolute; left: 0; right: 0; bottom: 0; height: 52%; }
+  .skyline i { position: absolute; bottom: 0; display: block; background: #060a12; box-shadow: inset 0 1px 0 rgba(139,203,255,.16); }
+  .skyline i::after { content: ""; position: absolute; inset: 9px 6px auto; height: 1px; background: repeating-linear-gradient(90deg, rgba(139,203,255,.4) 0 3px, transparent 3px 9px); opacity: .6; }
+  .skyline i:nth-child(1) { left: 2%; width: 11%; height: 44%; }
+  .skyline i:nth-child(2) { left: 14%; width: 8%; height: 66%; }
+  .skyline i:nth-child(3) { left: 24%; width: 13%; height: 34%; }
+  .skyline i:nth-child(4) { left: 39%; width: 9%; height: 58%; }
+  .skyline i:nth-child(5) { left: 50%; width: 15%; height: 40%; }
+  .skyline i:nth-child(6) { left: 67%; width: 8%; height: 74%; }
+  .skyline i:nth-child(7) { left: 77%; width: 12%; height: 48%; }
+  .skyline i:nth-child(8) { left: 90%; width: 9%; height: 62%; }
+  .photo .glow { position: absolute; left: 46%; bottom: 28%; width: 44%; height: 1px; background: linear-gradient(90deg, transparent, rgba(139,203,255,.65), transparent); filter: blur(.4px); }
+  .photo .caption { position: absolute; left: 18px; bottom: 16px; color: rgba(238,243,251,.72); font-size: 10px; letter-spacing: .02em; }
+  .photo .caption span { color: rgba(163,173,189,.62); }
+
+  .details-panel { width: 0; flex: 0 0 0; overflow: hidden; border-left: 1px solid var(--line-soft); background: var(--panel-deep); transition: width .22s ease, flex-basis .22s ease; }
+  .details-panel.open { width: 286px; flex-basis: 286px; }
+  .details-inner { width: 286px; padding: 18px; }
+  .details-inner h3 { margin: 0 0 2px; font-size: 16px; font-weight: 620; letter-spacing: -.025em; }
+  .details-inner .date { margin: 0 0 14px; color: var(--dim); font-family: var(--mono); font-size: 10px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 16px; }
+  .badge { padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--dim); font-size: 9.5px; }
+  .badge.ok { border-color: rgba(126,226,184,.25); background: rgba(126,226,184,.08); color: var(--green); }
+  .meta-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 13px; border: 1px solid var(--line-soft); border-radius: 12px; background: rgba(255,255,255,.022); }
+  .meta-list label { display: block; color: var(--faint); font-size: 9px; letter-spacing: .06em; }
+  .meta-list b { display: block; margin-top: 1px; color: var(--muted); font-size: 10.5px; font-weight: 540; }
+
+  .drag-overlay { position: absolute; inset: 0; z-index: 12; display: none; pointer-events: none; border: 1px dashed rgba(139,203,255,.75); background: repeating-linear-gradient(135deg, rgba(139,203,255,.13) 0 7px, rgba(139,203,255,.03) 7px 14px); }
+  .show-drag .drag-overlay { display: block; }
+  .drag-overlay .drag-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border: 1px solid rgba(139,203,255,.38); border-radius: 999px; background: rgba(5,9,17,.88); color: var(--accent); font-size: 10px; white-space: nowrap; }
+  .drag-overlay .drag-label svg { width: 13px; height: 13px; }
+  .show-drag .winbtn, .show-drag .vbtn { opacity: .55; }
+  .show-drag .drag-overlay .drag-label { opacity: 1; }
+
+  .pin { position: absolute; z-index: 20; display: inline-flex; align-items: center; justify-content: center; width: 19px; height: 19px; border: 1px solid rgba(139,203,255,.55); border-radius: 50%; background: #07101d; color: var(--accent); font-family: var(--mono); font-size: 9px; box-shadow: 0 0 0 3px rgba(139,203,255,.1); }
+  .pin::after { content: attr(data-label); position: absolute; top: 50%; left: calc(100% + 7px); transform: translateY(-50%); padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; background: rgba(5,8,15,.94); color: var(--muted); font-family: var(--font); font-size: 9.5px; white-space: nowrap; }
+  .pin.pin-left::after { left: auto; right: calc(100% + 7px); }
+  .pin.pin-drag { top: 66px; left: 20px; }
+  .pin.pin-close { top: 66px; right: 17px; }
+
+  .window-menu { position: absolute; z-index: 40; display: none; width: 168px; padding: 5px; border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(9,13,22,.98); box-shadow: 0 18px 44px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06); }
+  .window-menu.open { display: block; }
+  .window-menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-family: inherit; font-size: 11px; text-align: left; cursor: pointer; }
+  .window-menu button:hover { background: rgba(139,203,255,.1); color: var(--text); }
+  .window-menu button.close-item:hover { background: rgba(229,72,77,.16); color: var(--red); }
+  .window-menu kbd { color: var(--faint); font-family: var(--mono); font-size: 9px; }
+
+  .demo-toast { position: absolute; left: 50%; bottom: 22px; z-index: 50; padding: 7px 12px; border: 1px solid rgba(139,203,255,.28); border-radius: 999px; background: rgba(5,9,17,.94); color: var(--accent); font-size: 10.5px; opacity: 0; transform: translate(-50%, 6px); transition: opacity .16s ease, transform .16s ease; pointer-events: none; }
+  .demo-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- before / after strips ---------- */
+  .compare { display: grid; gap: 12px; }
+  .compare-row { padding: 15px 16px 16px; border: 1px solid var(--line-soft); border-radius: var(--r-inner); background: rgba(255,255,255,.022); }
+  .compare-label { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; color: var(--dim); font-size: 10.5px; }
+  .compare-label .tag { padding: 2px 7px; border: 1px solid var(--line); border-radius: 999px; font-family: var(--mono); font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
+  .compare-row.before .tag { border-color: rgba(255,143,156,.22); background: rgba(255,143,156,.06); color: var(--red); }
+  .compare-row.after .tag { border-color: rgba(126,226,184,.22); background: rgba(126,226,184,.06); color: var(--green); }
+  .strip {
+    display: flex; align-items: center; gap: 10px;
+    height: 56px; padding: 0 20px;
+    border: 1px solid var(--line-soft); border-radius: 12px;
+    background: rgba(16,23,37,.68);
+    overflow: hidden;
+  }
+  .strip .viewer-file { font-size: 11px; }
+  .strip .viewer-percent { font-size: 10px; }
+  .strip .vbtn { height: 26px; font-size: 10.5px; }
+  .strip .window-controls { margin-left: 0; align-self: stretch; }
+  .strip .winbtn { width: 34px; }
+  .strip.strip-after { padding-right: 0; }
+  .strip-after .window-controls { margin-left: 8px; }
+
+  /* ---------- operations / spec ---------- */
+  .ops { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 16px; }
+  .op { padding: 14px; border: 1px solid var(--line-soft); border-radius: 13px; background: rgba(255,255,255,.024); }
+  .op .icon { display: flex; align-items: center; justify-content: center; width: 27px; height: 27px; margin-bottom: 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--accent); background: rgba(139,203,255,.06); }
+  .op .icon svg { width: 14px; height: 14px; }
+  .op h3 { margin: 0 0 3px; font-size: 12px; font-weight: 590; }
+  .op p { margin: 0; color: var(--dim); font-size: 10.5px; line-height: 1.6; }
+  .op kbd { padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-family: var(--mono); font-size: 9px; }
+
+  .table-wrap { padding: 6px 16px 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  th, td { padding: 10px 10px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
+  th { color: var(--faint); font-family: var(--mono); font-size: 9px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
+  td:first-child { color: var(--muted); white-space: nowrap; }
+  td { color: var(--text); }
+  tr:last-child td { border-bottom: 0; }
+  .note { margin: 0 16px 16px; padding: 11px 13px; border-left: 2px solid rgba(139,203,255,.45); border-radius: 0 8px 8px 0; background: rgba(139,203,255,.06); color: var(--muted); font-size: 11px; line-height: 1.7; }
+  .note b { color: var(--text); font-weight: 560; }
+
+  .footer { margin-top: 30px; color: var(--faint); font-size: 10px; display: flex; justify-content: space-between; gap: 12px; }
+  .footer code { font-family: var(--mono); }
+
+  @media (max-width: 1080px) {
+    .summary, .ops { grid-template-columns: 1fr 1fr; }
+    .masthead { flex-direction: column; }
+    .masthead-meta { justify-content: flex-start; padding-top: 0; }
+    .demo-window { height: 540px; }
+    .pin.pin-drag { left: 190px; }
+  }
+  @media (max-width: 760px) {
+    .page { width: min(100% - 28px, 1400px); padding-top: 28px; }
+    .summary, .ops { grid-template-columns: 1fr; }
+    .demo-window { height: 460px; }
+    .viewer-bar { padding-left: 12px; gap: 6px; }
+    .viewer-bar .bar-content { gap: 6px; }
+    .viewer-file, .viewer-percent, .strip .viewer-file, .strip .viewer-percent { display: none; }
+    .vbtn { padding: 0 8px; }
+    .winbtn { width: 34px; }
+    .pin { display: none; }
+    .details-panel.open { width: 220px; flex-basis: 220px; }
+    .details-inner { width: 220px; }
+    .demo-toolbar .hint { width: 100%; margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <div>
+      <div class="eyebrow">
+        <span class="issue-chip">#804</span>
+        <span>VRC PhotoN · UI mock</span>
+      </div>
+      <h1>クイックルックのウィンドウ操作</h1>
+      <p class="lead">
+        クイックルック表示中もウィンドウを移動でき、最小化・最大化/復元・閉じるを使えるようにする。
+        上部バーの高さ・背景・余白・既存ボタンは維持し、右端にウィンドウボタンを追加する。
+      </p>
+    </div>
+    <div class="masthead-meta">
+      <span class="meta-chip"><b>56</b> px bar</span>
+      <span class="meta-chip"><b>3</b> window buttons</span>
+      <span class="meta-chip">drag + dblclick + right-click</span>
+    </div>
+  </header>
+
+  <section class="card summary" aria-label="変更の要点">
+    <div class="summary-item">
+      <div class="k"><i></i>Window drag</div>
+      <h3>バー全体で移動</h3>
+      <p>ボタン類を除く上部バーがドラッグ領域になる。ファイル名の上でも移動できる。</p>
+    </div>
+    <div class="summary-item">
+      <div class="k"><i></i>Window controls</div>
+      <h3>右端に3ボタン</h3>
+      <p>最小化・最大化/復元・閉じる。通常タイトルバーと同じ並びで、WM が非対応のボタンは出さない。</p>
+    </div>
+    <div class="summary-item">
+      <div class="k"><i></i>Two close actions</div>
+      <h3>「閉じる」は残す</h3>
+      <p>既存の「閉じる」はビューアを閉じる。右端の×はウィンドウを閉じてアプリを終了する。</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>操作デモ</h2>
+      <p class="mono">drag / hover / dblclick / right-click</p>
+    </div>
+    <div class="demo-toolbar">
+      <button class="toggle" id="dragToggle" type="button" aria-pressed="false">
+        <span class="switch" aria-hidden="true"></span>
+        ドラッグ領域を可視化
+      </button>
+      <button class="toggle" id="detailsToggle" type="button" aria-pressed="false">
+        <span class="switch" aria-hidden="true"></span>
+        詳細パネル
+      </button>
+      <button class="toggle" id="resetDemo" type="button">状態を戻す</button>
+      <span class="hint">バーをドラッグ、ダブルクリック、右クリックしてみてください。</span>
+    </div>
+    <div class="demo-stage">
+      <div class="demo-window" id="demoWindow">
+        <div class="viewer-bar" id="viewerBar">
+          <div class="bar-content">
+            <button class="vbtn primary" type="button" data-action="viewer-close">閉じる</button>
+            <button class="vbtn" type="button" data-action="viewer-prev">前へ</button>
+            <button class="vbtn" type="button" data-action="viewer-next">次へ</button>
+            <span class="viewer-file">VRChat_2026-12-10_23-41-08.123_1920x1080.png</span>
+            <span class="viewer-percent">100%</span>
+            <button class="vbtn" type="button" id="detailsBtn" data-action="viewer-details">詳細</button>
+          </div>
+          <div class="window-controls" aria-label="ウィンドウ操作">
+            <button class="winbtn" type="button" data-win="minimize" data-tip="最小化" aria-label="最小化">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M3 8.5h10"/></svg>
+            </button>
+            <button class="winbtn" type="button" data-win="maximize" data-tip="最大化" aria-label="最大化">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" id="maxIcon"><rect x="3.5" y="3.5" width="9" height="9"/></svg>
+            </button>
+            <button class="winbtn close" type="button" data-win="close" data-tip="閉じる（アプリ終了）" aria-label="ウィンドウを閉じる">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+            </button>
+          </div>
+          <div class="drag-overlay"><span class="drag-label">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M6 2v12M2 6l2-2 2 2M14 6l-2-2-2 2M6 14l-2-2M10 14l2-2"/></svg>
+            ボタン以外のバー全体がドラッグ領域
+          </span></div>
+        </div>
+        <div class="viewer-body">
+          <div class="photo-stage">
+            <div class="photo">
+              <div class="skyline"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="glow"></div>
+              <div class="caption">Midnight Rooftop <span>· 2026-12-10 23:41</span></div>
+            </div>
+          </div>
+          <aside class="details-panel" id="detailsPanel">
+            <div class="details-inner">
+              <h3>Midnight Rooftop</h3>
+              <p class="date">2026-12-10 23:41</p>
+              <div class="badges">
+                <span class="badge ok">圧縮済み</span>
+                <span class="badge">WebP · 82%</span>
+              </div>
+              <div class="meta-list">
+                <div><label>ワールド</label><b>Midnight Rooftop</b></div>
+                <div><label>撮影者</label><b>Tommy</b></div>
+                <div><label>サイズ</label><b>3.8 MB</b></div>
+                <div><label>解像度</label><b>1920×1080</b></div>
+              </div>
+            </div>
+          </aside>
+        </div>
+        <span class="pin pin-drag" data-label="ドラッグ領域">1</span>
+        <span class="pin pin-close pin-left" data-label="ウィンドウボタン">2</span>
+        <div class="window-menu" id="windowMenu">
+          <button type="button" data-menu="minimize"><span>最小化</span><kbd>N</kbd></button>
+          <button type="button" data-menu="maximize"><span>最大化</span><kbd>↑</kbd></button>
+          <button type="button" class="close-item" data-menu="close"><span>閉じる</span><kbd>Alt+F4</kbd></button>
+        </div>
+      </div>
+      <div class="demo-toast" id="demoToast" role="status" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>変更前 / 変更後</h2>
+      <p class="mono">top bar · 1:1</p>
+    </div>
+    <div class="card compare">
+      <div class="compare-row before">
+        <div class="compare-label"><span class="tag">Before</span> 上部バーのみ。ウィンドウボタンとドラッグ領域がない。</div>
+        <div class="strip">
+          <button class="vbtn primary" type="button">閉じる</button>
+          <button class="vbtn" type="button">前へ</button>
+          <button class="vbtn" type="button">次へ</button>
+          <span class="viewer-file">VRChat_2026-12-10_23-41-08.123_1920x1080.png</span>
+          <span class="viewer-percent">100%</span>
+          <button class="vbtn" type="button">詳細</button>
+        </div>
+      </div>
+      <div class="compare-row after">
+        <div class="compare-label"><span class="tag">After</span> 既存の並びはそのまま。右端にウィンドウボタンを追加する。</div>
+        <div class="strip strip-after">
+          <button class="vbtn primary" type="button">閉じる</button>
+          <button class="vbtn" type="button">前へ</button>
+          <button class="vbtn" type="button">次へ</button>
+          <span class="viewer-file">VRChat_2026-12-10_23-41-08.123_1920x1080.png</span>
+          <span class="viewer-percent">100%</span>
+          <button class="vbtn" type="button">詳細</button>
+          <div class="window-controls" aria-hidden="true">
+            <button class="winbtn" type="button" tabindex="-1" aria-label="最小化"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M3 8.5h10"/></svg></button>
+            <button class="winbtn" type="button" tabindex="-1" aria-label="最大化"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="3.5" y="3.5" width="9" height="9"/></svg></button>
+            <button class="winbtn close" type="button" tabindex="-1" aria-label="閉じる"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>操作仕様</h2>
+      <p class="mono">behavior</p>
+    </div>
+    <div class="card ops">
+      <div class="op">
+        <div class="icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M6 2v12M2 6l2-2 2 2M14 6l-2-2-2 2M6 14l-2-2M10 14l2-2"/></svg></div>
+        <h3>移動</h3>
+        <p>バー上で左ボタンを押してドラッグ。ボタン、特に「閉じる」「前へ」「次へ」「詳細」は対象外。</p>
+      </div>
+      <div class="op">
+        <div class="icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="3.5" y="3.5" width="9" height="9"/><path d="M2 2h4M2 2v4M14 14h-4M14 14v-4"/></svg></div>
+        <h3>ダブルクリック</h3>
+        <p>バーの余白をダブルクリックすると最大化/復元。通常タイトルバーと同じ挙動に揃える。</p>
+      </div>
+      <div class="op">
+        <div class="icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 4h12M2 8h12M2 12h12"/></svg></div>
+        <h3>右クリック</h3>
+        <p>バーの余白を右クリックするとウィンドウメニュー。Linux のクライアントサイド装飾と同じ。</p>
+      </div>
+      <div class="op">
+        <div class="icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 4l8 8M12 4l-8 8"/></svg></div>
+        <h3>2つの「閉じる」</h3>
+        <p>左の「閉じる」はクイックルックを閉じる。右端の×はウィンドウを閉じてアプリを終了する。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>決定事項</h2>
+      <p class="mono">decisions</p>
+    </div>
+    <div class="card table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>項目</th><th>決定</th></tr></thead>
+        <tbody>
+          <tr><td>Q1</td><td>ウィンドウボタン</td><td>最小化・最大化/復元・閉じるの3種。WM が非対応のものは自動的に非表示。</td></tr>
+          <tr><td>Q2</td><td>既存の「閉じる」</td><td>残す。ビューアを閉じる役割を維持し、×はアプリ終了として区別する。</td></tr>
+          <tr><td>Q3</td><td>バーの見た目</td><td>現行の56 px・半透明ヘッダー・余白を維持し、右端にボタンを追加する。</td></tr>
+          <tr><td>Q4</td><td>ドラッグ操作</td><td>移動、ダブルクリックで最大化/復元、右クリックでウィンドウメニュー。</td></tr>
+          <tr><td>Q5</td><td>実装</td><td>gpui-kit の <code>TitleBar</code> を再利用し、通常タイトルバーと同じ挙動に揃える。</td></tr>
+        </tbody>
+      </table>
+      <p class="note">
+        <b>フォーカスとキーボード操作は変えない。</b>
+        <kbd>Tab</kbd> / <kbd>Shift+Tab</kbd> の循環対象は既存の「閉じる」「前へ」「次へ」「詳細」と詳細パネル内の操作だけ。
+        ウィンドウボタンはマウス操作専用で、フォーカス順には加えない。
+      </p>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span><code>docs/ui-804-quicklook-window-controls-mockup.html</code></span>
+    <span>Issue #804 · VRC PhotoN</span>
+  </footer>
+</div>
+
+<script>
+  (() => {
+    const win = document.getElementById('demoWindow');
+    const bar = document.getElementById('viewerBar');
+    const dragToggle = document.getElementById('dragToggle');
+    const detailsToggle = document.getElementById('detailsToggle');
+    const detailsBtn = document.getElementById('detailsBtn');
+    const detailsPanel = document.getElementById('detailsPanel');
+    const toast = document.getElementById('demoToast');
+    const menu = document.getElementById('windowMenu');
+    const maxIcon = document.getElementById('maxIcon');
+    let maximized = false;
+    let toastTimer = null;
+
+    const showToast = (message) => {
+      toast.textContent = message;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 1600);
+    };
+
+    const setDetails = (open) => {
+      detailsPanel.classList.toggle('open', open);
+      detailsBtn.textContent = open ? '詳細を閉じる' : '詳細';
+      detailsToggle.setAttribute('aria-pressed', String(open));
+    };
+
+    const setMaximized = (next) => {
+      maximized = next;
+      win.classList.toggle('is-maximized', maximized);
+      maxIcon.innerHTML = maximized
+        ? '<rect x="2.8" y="5.2" width="8" height="8"/><path d="M5.2 5.2V2.8h8v8h-2.4"/>'
+        : '<rect x="3.5" y="3.5" width="9" height="9"/>';
+      const maxButton = bar.querySelector('[data-win="maximize"]');
+      maxButton.dataset.tip = maximized ? '元のサイズに戻す' : '最大化';
+      maxButton.setAttribute('aria-label', maximized ? '元のサイズに戻す' : '最大化');
+      showToast(maximized ? '最大化（モック）' : '元のサイズに戻す（モック）');
+    };
+
+    dragToggle.addEventListener('click', () => {
+      const on = dragToggle.getAttribute('aria-pressed') !== 'true';
+      dragToggle.setAttribute('aria-pressed', String(on));
+      win.classList.toggle('show-drag', on);
+    });
+
+    detailsToggle.addEventListener('click', () => setDetails(!detailsPanel.classList.contains('open')));
+    detailsBtn.addEventListener('click', () => setDetails(!detailsPanel.classList.contains('open')));
+
+    document.getElementById('resetDemo').addEventListener('click', () => {
+      setMaximized(false);
+      setDetails(false);
+      win.classList.remove('show-drag');
+      dragToggle.setAttribute('aria-pressed', 'false');
+      menu.classList.remove('open');
+      showToast('状態を戻しました');
+    });
+
+    bar.querySelectorAll('[data-win]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        menu.classList.remove('open');
+        const action = button.dataset.win;
+        if (action === 'minimize') showToast('最小化（モック）');
+        if (action === 'maximize') setMaximized(!maximized);
+        if (action === 'close') showToast('ウィンドウを閉じる（モック）');
+      });
+    });
+
+    bar.querySelectorAll('.vbtn').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const action = button.dataset.action;
+        if (action === 'viewer-close') showToast('クイックルックを閉じる（モック）');
+        if (action === 'viewer-prev') showToast('前の写真へ（モック）');
+        if (action === 'viewer-next') showToast('次の写真へ（モック）');
+      });
+    });
+
+    // A drag surface must not start a window move when the press lands on a control.
+    let dragStart = null;
+    let dragging = false;
+    bar.addEventListener('mousedown', (event) => {
+      if (event.button !== 0) return;
+      if (event.target.closest('button')) return;
+      dragStart = { x: event.clientX, y: event.clientY };
+      dragging = false;
+      menu.classList.remove('open');
+    });
+    bar.addEventListener('mousemove', (event) => {
+      if (!dragStart) return;
+      if (!dragging && (Math.abs(event.clientX - dragStart.x) > 3 || Math.abs(event.clientY - dragStart.y) > 3)) {
+        dragging = true;
+        bar.style.cursor = 'grabbing';
+      }
+    });
+    window.addEventListener('mouseup', () => {
+      if (dragStart && dragging) showToast('ウィンドウを移動（モック）');
+      dragStart = null;
+      dragging = false;
+      bar.style.cursor = '';
+    });
+
+    bar.addEventListener('dblclick', (event) => {
+      if (event.target.closest('button')) return;
+      setMaximized(!maximized);
+    });
+
+    bar.addEventListener('contextmenu', (event) => {
+      if (event.target.closest('button')) return;
+      event.preventDefault();
+      const host = win.getBoundingClientRect();
+      const left = Math.min(event.clientX - host.left, host.width - 176);
+      const top = Math.min(event.clientY - host.top, host.height - 120);
+      menu.style.left = `${Math.max(8, left)}px`;
+      menu.style.top = `${Math.max(8, top)}px`;
+      menu.classList.add('open');
+    });
+
+    menu.querySelectorAll('[data-menu]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const action = button.dataset.menu;
+        menu.classList.remove('open');
+        if (action === 'minimize') showToast('最小化（モック）');
+        if (action === 'maximize') setMaximized(!maximized);
+        if (action === 'close') showToast('ウィンドウを閉じる（モック）');
+      });
+    });
+
+    window.addEventListener('mousedown', (event) => {
+      if (!event.target.closest('#windowMenu') && !event.target.closest('#viewerBar')) {
+        menu.classList.remove('open');
+      }
+    });
+  })();
+</script>
+</body>
+</html>

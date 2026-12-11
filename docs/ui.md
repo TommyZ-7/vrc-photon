@@ -153,7 +153,8 @@ OSウィンドウ（背景ブラー要求）
 独立した写真詳細画面は廃止し、このビューアの詳細パネルへ統合した。
 
 - シェル全体を覆う全画面オーバーレイ。背景は暗色に選択写真の平均色を薄く重ねる。表示時は240 msでフェードインする。
-- 上部バーは高さ56 px。左から「閉じる」「前へ」「次へ」、ファイル名、「詳細」/「詳細を閉じる」。
+- 上部バーは高さ56 px。左から「閉じる」「前へ」「次へ」、ファイル名、「詳細」/「詳細を閉じる」。右端に最小化・最大化/復元・閉じるのウィンドウボタンを置く。
+- ボタン以外の上部バー全体でウィンドウを移動できる。バーの余白をダブルクリックすると最大化/復元し、右クリックでウィンドウメニューを開く。左の「閉じる」はビューアを閉じ、右端の×はウィンドウを閉じてアプリを終了する。
 - 画像はメモリ内フル画像（長辺8,192 px上限）を `Contain` で中央に表示する。フル画像が届くまではサムネイルを写真の表示比率でフレーム全体に表示する。画像そのもののクリックでは閉じず、暗いレターボックスのクリックで閉じる。
 - ズームとパンに対応する。`+` / `=` で拡大、`-` で縮小、`0` でリセット。ズーム中はドラッグでパンでき、右下のミニマップで表示位置を調整できる。画像をダブルクリックすると等倍とフィットを切り替える。
 - 詳細パネルは幅380 px（閉時は0）。初回は閉じた状態で開き、以降の開閉状態はセッション中だけ記憶する。幅は300 msでアニメーションし、画像領域が追従する。
@@ -480,6 +481,7 @@ AI タグ付けカードは、ヘッダーの有効化スイッチ、バック�
 - 連携一覧の背景・セッション折りたたみのモック: [ui-477-478-followup-mockup.html](ui-477-478-followup-mockup.html)
 - 写真グリッドの間隔とカード角丸 #487: [2026-11-10-issue-487-grid-spacing-design.md](superpowers/specs/2026-11-10-issue-487-grid-spacing-design.md) / [2026-11-10-issue-487-grid-spacing.md](superpowers/plans/2026-11-10-issue-487-grid-spacing.md) / [ui-487-grid-spacing-mockup.html](ui-487-grid-spacing-mockup.html)
 - サムネイルの BC7 化 #579: [2026-11-12-issue-579-bc7-thumbnails-design.md](superpowers/specs/2026-11-12-issue-579-bc7-thumbnails-design.md) / [2026-11-12-issue-579-bc7-thumbnails.md](superpowers/plans/2026-11-12-issue-579-bc7-thumbnails.md) / [ui-579-thumbnail-settings-mockup.html](ui-579-thumbnail-settings-mockup.html)
+- クイックルックのウィンドウ操作 #804: [2026-12-11-issue-804-quicklook-window-controls-design.md](superpowers/specs/2026-12-11-issue-804-quicklook-window-controls-design.md) / [ui-804-quicklook-window-controls-mockup.html](ui-804-quicklook-window-controls-mockup.html)
 - 旧UI設計: [2026-10-22-ui-redesign-design.md](superpowers/specs/2026-10-22-ui-redesign-design.md)
 - Issue: [#118 ガラス背景リボンUI](https://github.com/TommyZ-7/vrc-photon/issues/118)
 - Windows実機QA: [#9](https://github.com/TommyZ-7/vrc-photon/issues/9)
