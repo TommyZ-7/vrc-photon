@@ -105,10 +105,10 @@ pub(crate) fn chrome_layout(
     }
 }
 
-/// Every icon chrome renders. `gpui_kit::assets::Assets` embeds only the icons
-/// in `gpui-kit-assets-0.8.0/default-icons.txt`; the full `IconName` catalog is
-/// much larger and unbundled variants paint nothing without an error. Keep this
-/// list in sync with every icon passed to [`chrome_icon`].
+/// Every icon chrome renders. [`crate::assets::AppAssets`] embeds only the
+/// icons registered there; the full `IconName` catalog is much larger and
+/// unbundled variants paint nothing without an error. Keep this list in sync
+/// with every icon passed to [`chrome_icon`].
 const CHROME_ICONS: &[IconName] = &[
     IconName::Asterisk,
     IconName::Bell,
@@ -135,7 +135,7 @@ const CHROME_ICONS: &[IconName] = &[
 ];
 
 fn is_bundled(name: IconName) -> bool {
-    gpui_kit::assets::Assets::get(name.path().as_ref()).is_some()
+    crate::assets::has_icon(name.path().as_ref())
 }
 
 fn chrome_icon(name: IconName) -> Icon {
@@ -993,7 +993,7 @@ mod tests {
         for &name in CHROME_ICONS {
             assert!(
                 is_bundled(name),
-                "chrome icon {name:?} is missing from gpui_kit::assets::Assets"
+                "chrome icon {name:?} is missing from AppAssets"
             );
         }
     }

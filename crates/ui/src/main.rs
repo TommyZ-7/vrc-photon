@@ -28,6 +28,7 @@ use crate::ui::actions::{
 };
 
 mod app;
+mod assets;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod clipboard;
 mod ipc_bridge;
@@ -93,7 +94,7 @@ fn main() {
         }
     };
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(crate::assets::AppAssets)
         .run(move |cx| {
             if let Err(error) = cx.text_system().add_fonts(vec![Cow::Borrowed(
                 include_bytes!("../assets/NotoSansJP.ttf").as_slice(),
