@@ -29,11 +29,12 @@ PRAGMA busy_timeout = 5000;
 ```
 
 - `user_version` でスキーマバージョンを管理する。
-- 現在のバージョンは **1**。このビルドが理解できる最大値（1）でもあり、
-  `user_version` が 2 以上の DB は `Db::open` / `Db::open_read_only` の
+- 現在のバージョンは **2**。このビルドが理解できる最大値（2）でもあり、
+  `user_version` が 3 以上の DB は `Db::open` / `Db::open_read_only` の
   どちらでも型付きエラーで拒否する（古いアプリで新スキーマを書き換えない）。
-- 新規 DB は `SCHEMA_V1` を 1 トランザクションで実行し、`user_version = 1` と
-  `schema_migrations` の v1 行を作る。
+- 新規 DB は `SCHEMA_V1` を 1 トランザクションで実行し、同じトランザクションで
+  migration を現行版まで適用する。`user_version = 2` と `schema_migrations` の
+  v1/v2 行を作る。
 - 1.0.0 未満の DB は存在しない前提で、0.x からの移行は行わない。旧 0.x の
   `user_version`（18/20/21 など）は v1 より大きいため「新しすぎる DB」として
   拒否される。
@@ -163,6 +164,7 @@ VRChatの1滞在。
 | ended_at | INTEGER | 退出時刻。NULLは継続中 |
 | world_id | INTEGER FK | `worlds.id` |
 | instance_id | TEXT | `12345~region(jp)` など |
+| observed_until | INTEGER | 取り込み済みの最新ログ時刻（UTC epoch秒）。終了時刻未確定セッションの紐付け上限。NULLは旧データ互換で上限なし（V2） |
 
 インデックス:
 
@@ -666,7 +668,7 @@ UIからデーモンへの再実行要求。FIFOの小さなキュー。
 | version | INTEGER PK | 適用した schema 版 |
 | applied_at | TEXT | 適用日時（RFC3339） |
 
-- 新規 DB は v1、移行時は各版を記録する。起動時の判定は `user_version` を正本とする。
+- 新規 DB は v1 作成後に現行版まで移行し、各版を記録する。起動時の判定は `user_version` を正本とする。
 
 ### `app_settings`
 
@@ -810,15 +812,15 @@ Discord 関連の既定値:
 
 新規 DB は `crates/core/src/db/schema.rs` の `SCHEMA_V1` を 1 回の
 `IMMEDIATE` トランザクションで実行し、`user_version = 1` と
-`schema_migrations` の v1 行を作る。`SCHEMA_V1` は凍結し、将来の変更は
-`MIGRATIONS` に 1 版ずつ追加する。
+`schema_migrations` の v1 行を作った後、同じトランザクションで現行の
+`SCHEMA_VERSION` まで migration を適用する。`SCHEMA_V1` は凍結し、将来の変更は
+`MIGRATIONS` に 1 版ずつ追加する。v2 では `sessions.observed_until` を追加する。
 
-既存 DB は `user_version` を確認し、1 はそのまま開く。2 以上はこのビルドより
-新しい schema として `CoreError::Invalid` で拒否し、ファイルを変更しない。
+既存 DB は `user_version` を確認し、2 はそのまま開く。1 は `MIGRATIONS` を
+適用して 2 へ移行する。3 以上はこのビルドより新しい schema として
+`CoreError::Invalid` で拒否し、ファイルを変更しない。
 1.0.0 未満の DB は存在しない前提で、0.x からの移行は行わない。
 
-将来の版では、起動時に `user_version` の続きから `SCHEMA_VERSION` まで
-`MIGRATIONS` を順に適用する。新規 DB も v1 作成後に同じステップを適用する。
 移行は `IMMEDIATE` トランザクション内で行い、ロック取得後に `user_version` を
 再確認する。各ステップは SQL 実行、`schema_migrations` への記録、
 `user_version` の更新を同じトランザクションで行い、失敗時はロールバックする。

@@ -284,7 +284,7 @@ crates/ui/src/
 
 1. UIまたはデーモンが `Db::open` でSQLiteを開く。
 2. `journal_mode=WAL`、`foreign_keys=ON`、`busy_timeout=5s` を設定。
-3. `PRAGMA user_version` を検査する。新規 DB は `SCHEMA_V1` を1トランザクションで初期化し、既存 DB は v1 のみ受け付ける。v2 以上はファイルを変更せずエラーを返す。
+3. `PRAGMA user_version` を検査する。新規 DB は `SCHEMA_V1` を初期化して migration を適用し、既存 DB は現在のスキーマ版まで migration する。対応版より新しい DB はファイルを変更せずエラーを返す。
 4. 設定（`app_settings` の `app_settings` キー）を読む。なければVRChatパスを自動検出。
 5. デーモンはIPCサーバーを起動する。UIはIPC購読を開始し、接続できなければハートビート/DB表示にフォールバックする。
 6. デーモンは `scan_photos` で写真ルートを走査し、ログの末尾から解析を開始する。走査中は `scan_started` / `scan_progress` / `scan_finished` を配信する。
@@ -312,10 +312,11 @@ crates/ui/src/
 
 1. デーモンが最新の `output_log_*.txt` を選ぶ（ログディレクトリの mtime が変わったときと60秒フォールバック時だけ再探索する）。
 2. `log_imports.last_offset` から追記分だけ読む。末尾が不完全な行は次回に回す。
-3. `LogIngestor` がワールド参加・プレイヤー入退室・退出を `sessions` / `session_players` / `worlds` に反映する。
-4. 写真の `captured_at_utc` からセッションを引き、その時刻に在室していたプレイヤーを `photo_players` に保存する。
-5. XMPがあれば撮影者・ワールド名を補完し、`photo_context` に保存する。
-6. 未紐付け写真は `relink_unlinked` で再試行する。
+3. `LogIngestor` がワールド参加・プレイヤー入退室・退出を `sessions` / `session_players` / `worlds` に反映する。タイムスタンプ付き行ごとに、現在の open session の `observed_until` を取り込み済みの最新時刻へ進める。
+4. 最新ログの実サイズと `log_imports.last_offset` が一致しない間は、`link_unlinked` は紐付けを実行しない。
+5. 写真の `captured_at_utc` からセッションを引き、その時刻に在室していたプレイヤーを `photo_players` に保存する。終了時刻未確定セッションでは `captured_at_utc > observed_until` の写真を延期し、リンク失敗のバックオフや XMP のみのリンクを書かない。
+6. XMPがあれば撮影者・ワールド名を補完し、`photo_context` に保存する。
+7. 未紐付け写真は `relink_unlinked` で再試行する。延期された写真は取り込みが追いついた後に即座に再評価される。
 
 ### 4.4 圧縮
 
