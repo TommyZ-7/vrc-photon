@@ -8004,7 +8004,7 @@ fn bundled_sqlite_supports_strftime_in_stored_generated_columns() {
 }
 
 #[test]
-fn fresh_database_is_initialized_to_v1() {
+fn fresh_database_is_initialized_to_current_schema() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("library.db");
     let db = Db::open(&path).unwrap();
@@ -8013,7 +8013,7 @@ fn fresh_database_is_initialized_to_v1() {
         .connection()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 1);
+    assert_eq!(version, SCHEMA_VERSION);
 
     let tables: i64 = db
         .connection()
@@ -8073,7 +8073,55 @@ fn fresh_database_is_initialized_to_v1() {
         .unwrap()
         .collect::<rusqlite::Result<Vec<_>>>()
         .unwrap();
-    assert_eq!(applied, vec![1]);
+    assert_eq!(applied, vec![1, 2]);
+}
+
+#[test]
+fn v1_database_is_migrated_to_v2_with_session_observed_until() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    {
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(SCHEMA_V1).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute(
+            "INSERT INTO schema_migrations(version, applied_at) VALUES (1, '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+    }
+
+    let db = Db::open(&path).unwrap();
+    let version: i64 = db
+        .connection()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 2);
+    let observed_until: Option<i64> = db
+        .connection()
+        .query_row(
+            "SELECT observed_until FROM sessions LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .unwrap();
+    assert_eq!(observed_until, None);
+}
+
+#[test]
+fn session_observed_until_updates_monotonically() {
+    let db = Db::open_in_memory().unwrap();
+    let world = db.upsert_world("wrld_test", None, None).unwrap();
+    let session = db.create_session("log.txt", 100, world, None).unwrap();
+
+    assert_eq!(db.session_observed_until(session).unwrap(), None);
+    db.update_session_observed_until(session, 120).unwrap();
+    assert_eq!(db.session_observed_until(session).unwrap(), Some(120));
+    db.update_session_observed_until(session, 110).unwrap();
+    assert_eq!(db.session_observed_until(session).unwrap(), Some(120));
+    db.update_session_observed_until(session, 150).unwrap();
+    assert_eq!(db.session_observed_until(session).unwrap(), Some(150));
 }
 
 #[test]
@@ -8209,8 +8257,13 @@ fn v18_database_is_rejected_by_open_read_only_without_modification() {
 
 #[test]
 fn migration_runner_applies_steps_one_version_at_a_time() {
-    let db = Db::open_in_memory().unwrap();
-    let tx = Transaction::new_unchecked(db.connection(), TransactionBehavior::Immediate).unwrap();
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL); \
+         PRAGMA user_version = 1;",
+    )
+    .unwrap();
+    let tx = Transaction::new_unchecked(&conn, TransactionBehavior::Immediate).unwrap();
     let applied = schema::apply_migrations(
         &tx,
         SCHEMA_BASE_VERSION,
@@ -8231,20 +8284,18 @@ fn migration_runner_applies_steps_one_version_at_a_time() {
     tx.commit().unwrap();
 
     assert_eq!(applied, 3);
-    let version: i64 = db
-        .connection()
+    let version: i64 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
     assert_eq!(version, 3);
-    let applied_versions: Vec<i64> = db
-        .connection()
+    let applied_versions: Vec<i64> = conn
         .prepare("SELECT version FROM schema_migrations ORDER BY version")
         .unwrap()
         .query_map([], |row| row.get(0))
         .unwrap()
         .collect::<rusqlite::Result<Vec<_>>>()
         .unwrap();
-    assert_eq!(applied_versions, vec![1, 2, 3]);
+    assert_eq!(applied_versions, vec![2, 3]);
 }
 
 #[test]
@@ -8266,8 +8317,13 @@ fn migration_runner_rejects_a_gap() {
 
 #[test]
 fn migration_runner_rolls_back_a_partially_applied_step() {
-    let db = Db::open_in_memory().unwrap();
-    let tx = Transaction::new_unchecked(db.connection(), TransactionBehavior::Immediate).unwrap();
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL); \
+         PRAGMA user_version = 1;",
+    )
+    .unwrap();
+    let tx = Transaction::new_unchecked(&conn, TransactionBehavior::Immediate).unwrap();
     let error = schema::apply_migrations(
         &tx,
         SCHEMA_BASE_VERSION,
@@ -8288,22 +8344,19 @@ fn migration_runner_rolls_back_a_partially_applied_step() {
     assert!(!error.to_string().is_empty());
     drop(tx);
 
-    let version: i64 = db
-        .connection()
+    let version: i64 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
     assert_eq!(version, SCHEMA_BASE_VERSION);
-    let applied_versions: Vec<i64> = db
-        .connection()
+    let applied_versions: Vec<i64> = conn
         .prepare("SELECT version FROM schema_migrations ORDER BY version")
         .unwrap()
         .query_map([], |row| row.get(0))
         .unwrap()
         .collect::<rusqlite::Result<Vec<_>>>()
         .unwrap();
-    assert_eq!(applied_versions, vec![1]);
-    let probe_tables: i64 = db
-        .connection()
+    assert_eq!(applied_versions, Vec::<i64>::new());
+    let probe_tables: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM sqlite_master \
              WHERE type = 'table' AND name IN ('migration_probe', 'migration_second')",

@@ -232,6 +232,27 @@ impl Db {
         Ok(id)
     }
 
+    pub fn update_session_observed_until(&self, session_id: i64, timestamp: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE sessions SET observed_until = ?1 \
+             WHERE id = ?2 AND (observed_until IS NULL OR observed_until < ?1)",
+            params![timestamp, session_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn session_observed_until(&self, session_id: i64) -> Result<Option<i64>> {
+        let observed_until = self
+            .conn
+            .query_row(
+                "SELECT observed_until FROM sessions WHERE id = ?1",
+                params![session_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(observed_until.flatten())
+    }
+
     pub fn close_session(&self, session_id: i64, ended_at: i64) -> Result<()> {
         let updated = self.conn.execute(
             "UPDATE sessions SET ended_at = ?1 WHERE id = ?2 AND ended_at IS NULL",
