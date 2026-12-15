@@ -441,11 +441,10 @@ mod tests {
 
         let later = "2026.10.21 21:23:25 Debug      -  [Behaviour] unrelated event";
         assert!(!ingestor.ingest_line(&db, later).unwrap());
-        let later_at = parse_line(
-            "2026.10.21 21:23:25 Debug      -  [Behaviour] OnPlayerJoined X (usr_x)",
-        )
-        .unwrap()
-        .timestamp_utc();
+        let later_at =
+            parse_line("2026.10.21 21:23:25 Debug      -  [Behaviour] OnPlayerJoined X (usr_x)")
+                .unwrap()
+                .timestamp_utc();
         assert_eq!(db.session_observed_until(session).unwrap(), Some(later_at));
 
         ingestor.ingest_line(&db, P1).unwrap();
@@ -461,7 +460,8 @@ mod tests {
         let mut ingestor = LogIngestor::new("log.txt");
         ingestor.ingest_line(&db, JOIN).unwrap();
         let first = ingestor.session_id().unwrap();
-        let second_join = "2026.10.21 21:24:12 Debug      -  [Behaviour] Joining wrld_next:999~region(jp)";
+        let second_join =
+            "2026.10.21 21:24:12 Debug      -  [Behaviour] Joining wrld_next:999~region(jp)";
         ingestor.ingest_line(&db, second_join).unwrap();
         let second = ingestor.session_id().unwrap();
         assert_ne!(first, second);

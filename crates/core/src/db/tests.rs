@@ -8099,11 +8099,9 @@ fn v1_database_is_migrated_to_v2_with_session_observed_until() {
     assert_eq!(version, 2);
     let observed_until: Option<i64> = db
         .connection()
-        .query_row(
-            "SELECT observed_until FROM sessions LIMIT 1",
-            [],
-            |row| row.get(0),
-        )
+        .query_row("SELECT observed_until FROM sessions LIMIT 1", [], |row| {
+            row.get(0)
+        })
         .optional()
         .unwrap();
     assert_eq!(observed_until, None);
