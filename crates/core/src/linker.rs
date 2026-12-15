@@ -39,7 +39,8 @@ pub enum LinkOutcome {
 
 /// Links one photo to the VRChat session that was active at its capture time.
 ///
-/// Returns true when a session was found. The world name may be absent when
+/// Returns true when the photo is linked; a deferred result returns false even
+/// when a matching open session exists. The world name may be absent when
 /// VRChat did not log a display name and no XMP metadata is available.
 pub fn link_photo(db: &Db, photo: &Photo) -> Result<bool> {
     Ok(link_photo_with(db, photo, estimated_link_enabled(db))? == LinkOutcome::Linked)

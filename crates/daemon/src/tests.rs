@@ -674,6 +674,65 @@ fn latest_log_is_caught_up_requires_offset_to_match_file_size() {
     assert!(!daemon.latest_log_is_caught_up().unwrap());
     daemon.ingest_logs().unwrap();
     assert!(daemon.latest_log_is_caught_up().unwrap());
+
+    std::fs::write(&log_path, "").unwrap();
+    assert!(!daemon.latest_log_is_caught_up().unwrap());
+    daemon.ingest_logs().unwrap();
+    assert!(daemon.latest_log_is_caught_up().unwrap());
+}
+
+#[test]
+fn truncating_log_closes_open_sessions_before_rereading() {
+    for rewrite in [
+        "2026.10.21 21:25:00 Debug      -  [Behaviour] unrelated event\n",
+        "2026.10.21 21:25:12 Debug      -  [Behaviour] Joining wrld_next:22222~region(us)\n",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut daemon = test_daemon(&dir);
+        let photo_dir = dir.path().join("photos");
+        let photo_path = photo_dir.join("VRChat_2026-10-21_21-24-30.000_4x3.png");
+        write_photo(&photo_path);
+        let log_path = dir.path().join("logs/output_log_2026-10-21_21-00-00.txt");
+        let join =
+            "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)";
+        let after_photo = "2026.10.21 21:24:00 Debug      -  [Behaviour] OnPlayerJoined X (usr_x)";
+        std::fs::write(&log_path, format!("{join}\n{after_photo}\n")).unwrap();
+        daemon.ingest_logs().unwrap();
+        daemon.scan_photos().unwrap();
+
+        let old_session = {
+            let db = daemon.db.lock().unwrap();
+            let photo = db
+                .photo_by_path(photo_path.to_str().unwrap())
+                .unwrap()
+                .unwrap();
+            assert!(db.photo_context(photo.id).unwrap().is_none());
+            let session = db.session_at(photo.captured_at_utc).unwrap().unwrap();
+            assert!(session.ended_at.is_none());
+            session.id
+        };
+
+        std::fs::write(&log_path, rewrite).unwrap();
+        daemon.ingest_logs().unwrap();
+
+        {
+            let db = daemon.db.lock().unwrap();
+            let old = db.session_by_id(old_session).unwrap().unwrap();
+            assert!(
+                old.ended_at.is_some(),
+                "truncation must close the old open session"
+            );
+            let photo = db
+                .photo_by_path(photo_path.to_str().unwrap())
+                .unwrap()
+                .unwrap();
+            assert!(
+                db.photo_context(photo.id).unwrap().is_some(),
+                "the photo should link after truncation catch-up"
+            );
+        }
+        assert!(daemon.latest_log_is_caught_up().unwrap());
+    }
 }
 
 #[test]

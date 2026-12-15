@@ -543,6 +543,22 @@ impl Daemon {
             return Ok(pass);
         };
         if size < tail.offset {
+            {
+                let db = lock_db(&self.db);
+                let now = chrono::Utc::now().timestamp();
+                for session in db.open_sessions()? {
+                    if session.log_file == path_string {
+                        let ended_at = session_end_time(
+                            &db,
+                            Path::new(&session.log_file),
+                            session.started_at,
+                            now,
+                        );
+                        db.close_session(session.id, ended_at)?;
+                    }
+                }
+                db.set_log_offset(&path_string, size, mtime, 0, PARSER_VERSION)?;
+            }
             tail.offset = 0;
             tail.ingestor = LogIngestor::new(&path_string);
             tail.failed_offset = None;
