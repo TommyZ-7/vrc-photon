@@ -148,6 +148,7 @@ OSウィンドウ（背景ブラー要求）
 - 複数選択の Discord 送信では、送信待ちの写真は待機行を開始し、送信中（`pending` / `processing`）の写真は二重登録しない。削除中・欠落の写真は対象外とする。
 - スクロール、リサイズ、ウィンドウ非アクティブ化、選択や設定の変化、他のモーダル/ビューアの表示で閉じる。
 - 右クリックした写真が選択外なら、その写真だけを選択してからメニューを開く。
+- サブメニュー表示中は safe triangle で斜め移動を保留する。直前のカーソル位置を頂点、サブメニューの手前辺（上下16 px の余白付き）を底辺とする三角形の内側で別の項目へ乗っても選択を切り替えない。三角形の外へ出たら即座に切り替え、三角形内で300 ms停止したらその項目へ切り替える。サブメニューへ入る、クリックする、キーボード操作するといずれかの時点で保留を解除する。左右どちらに開いても、上下に反転しても同じように動く。
 
 ### 2.5 フルスクリーンビューア
 
@@ -483,6 +484,7 @@ AI タグ付けカードは、ヘッダーの有効化スイッチ、バック�
 - 写真グリッドの間隔とカード角丸 #487: [2026-11-10-issue-487-grid-spacing-design.md](superpowers/specs/2026-11-10-issue-487-grid-spacing-design.md) / [2026-11-10-issue-487-grid-spacing.md](superpowers/plans/2026-11-10-issue-487-grid-spacing.md) / [ui-487-grid-spacing-mockup.html](ui-487-grid-spacing-mockup.html)
 - サムネイルの BC7 化 #579: [2026-11-12-issue-579-bc7-thumbnails-design.md](superpowers/specs/2026-11-12-issue-579-bc7-thumbnails-design.md) / [2026-11-12-issue-579-bc7-thumbnails.md](superpowers/plans/2026-11-12-issue-579-bc7-thumbnails.md) / [ui-579-thumbnail-settings-mockup.html](ui-579-thumbnail-settings-mockup.html)
 - クイックルックのウィンドウ操作 #804: [2026-12-11-issue-804-quicklook-window-controls-design.md](superpowers/specs/2026-12-11-issue-804-quicklook-window-controls-design.md) / [ui-804-quicklook-window-controls-mockup.html](ui-804-quicklook-window-controls-mockup.html)
+- 右クリックメニューのサブメニュー斜め移動 #818: [2026-12-15-issue-818-menu-safe-triangle-design.md](superpowers/specs/2026-12-15-issue-818-menu-safe-triangle-design.md) / [ui-818-menu-safe-triangle-mockup.html](ui-818-menu-safe-triangle-mockup.html)
 - 旧UI設計: [2026-10-22-ui-redesign-design.md](superpowers/specs/2026-10-22-ui-redesign-design.md)
 - Issue: [#118 ガラス背景リボンUI](https://github.com/TommyZ-7/vrc-photon/issues/118)
 - Windows実機QA: [#9](https://github.com/TommyZ-7/vrc-photon/issues/9)
