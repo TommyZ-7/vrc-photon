@@ -64,9 +64,12 @@ uuid = { version = "1", features = ["v4"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [patch.crates-io]
-# Fork-only patch for #428: opt-in PopupMenu opening animation.
+# Fork-only patches for #428 (opt-in PopupMenu opening animation) and the
+# plain-text rich-text feature gate that keeps Markdown/HTML parsers out of
+# PhotoN's build.
 # Branch: vrc-100-trial (based on v1.0.0).
-gpui-component = { git = "https://github.com/TommyZ-7/gpui-kit", rev = "1fa174970a3d81f131e94781c5a2643c1dd5647e" }
+gpui-component = { git = "https://github.com/TommyZ-7/gpui-kit", rev = "34e91d1c68e74fbd9ca99b6e7cac8dca53470864" }
+gpui-base = { git = "https://github.com/TommyZ-7/gpui-kit", rev = "34e91d1c68e74fbd9ca99b6e7cac8dca53470864" }
 # Fork-only patches for #537 (1536x1536 atlas), #579 (BC7 texture arrays) and
 # RGBA8 texture arrays, plus Windows polychrome upload fixes.
 # Branch: vrc-0.1.23-atlas-1536.
