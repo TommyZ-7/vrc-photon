@@ -1824,7 +1824,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2349,7 +2349,7 @@ dependencies = [
  "log",
  "presser",
  "thiserror 2.0.21",
- "windows 0.57.0",
+ "windows 0.61.3",
 ]
 
 [[package]]
@@ -2517,7 +2517,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast"
 version = "0.1.23"
-source = "git+https://github.com/TommyZ-7/gpui-fast?rev=de1d1e1876770b5276640574ff1ba5948a042c86#de1d1e1876770b5276640574ff1ba5948a042c86"
+source = "git+https://github.com/TommyZ-7/gpui-fast?rev=1e18ae0a77790dbf9a6cc6881d4da44c5de1463e#1e18ae0a77790dbf9a6cc6881d4da44c5de1463e"
 dependencies = [
  "accesskit 0.25.2",
  "anyhow",
@@ -2619,7 +2619,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast-d3d11"
 version = "0.1.23"
-source = "git+https://github.com/TommyZ-7/gpui-fast?rev=de1d1e1876770b5276640574ff1ba5948a042c86#de1d1e1876770b5276640574ff1ba5948a042c86"
+source = "git+https://github.com/TommyZ-7/gpui-fast?rev=1e18ae0a77790dbf9a6cc6881d4da44c5de1463e#1e18ae0a77790dbf9a6cc6881d4da44c5de1463e"
 dependencies = [
  "anyhow",
  "etagere 0.3.1",
@@ -2815,7 +2815,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast-wgpu"
 version = "0.1.23"
-source = "git+https://github.com/TommyZ-7/gpui-fast?rev=de1d1e1876770b5276640574ff1ba5948a042c86#de1d1e1876770b5276640574ff1ba5948a042c86"
+source = "git+https://github.com/TommyZ-7/gpui-fast?rev=1e18ae0a77790dbf9a6cc6881d4da44c5de1463e#1e18ae0a77790dbf9a6cc6881d4da44c5de1463e"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2843,7 +2843,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast-windows"
 version = "0.1.23"
-source = "git+https://github.com/TommyZ-7/gpui-fast?rev=de1d1e1876770b5276640574ff1ba5948a042c86#de1d1e1876770b5276640574ff1ba5948a042c86"
+source = "git+https://github.com/TommyZ-7/gpui-fast?rev=1e18ae0a77790dbf9a6cc6881d4da44c5de1463e#1e18ae0a77790dbf9a6cc6881d4da44c5de1463e"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_windows 0.35.3",
@@ -3573,7 +3573,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.61.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -5989,7 +5989,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6677,7 +6677,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6891,7 +6891,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8050abb251097357e24aff63ba2c52a6309ecb7d23a5474023df960a02694d8"
 dependencies = [
  "annotate-snippets",
- "base64 0.23.1",
+ "base64 0.22.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -7327,7 +7327,7 @@ version = "0.2.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c2499c2d826531388872b2268718aed907a39bd785ab0dcfe57fab26283f92e"
 dependencies = [
- "skrifa 0.40.0",
+ "skrifa 0.44.0",
  "yazi",
  "zeno",
 ]
@@ -7460,7 +7460,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -8951,7 +8951,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
