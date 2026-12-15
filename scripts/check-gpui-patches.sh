@@ -55,8 +55,10 @@ gpui_component_rev=$(manifest_rev gpui-component)
 gpui_fast_rev=$(manifest_rev gpui-fast)
 gpui_fast_wgpu_rev=$(manifest_rev gpui-fast-wgpu)
 gpui_fast_windows_rev=$(manifest_rev gpui-fast-windows)
+gpui_fast_d3d11_rev=$(manifest_rev gpui-fast-d3d11)
 
 check_patch gpui-component TommyZ-7/gpui-kit "$gpui_component_rev"
 check_patch gpui-fast TommyZ-7/gpui-fast "$gpui_fast_rev"
 check_patch gpui-fast-wgpu TommyZ-7/gpui-fast "$gpui_fast_wgpu_rev"
 check_patch gpui-fast-windows TommyZ-7/gpui-fast "$gpui_fast_windows_rev"
+check_patch gpui-fast-d3d11 TommyZ-7/gpui-fast "$gpui_fast_d3d11_rev"

@@ -2,6 +2,7 @@
 name = "vrc-photon-ui"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
@@ -22,7 +23,7 @@ demo = []
 anyhow.workspace = true
 async-channel = "2.5"
 chrono.workspace = true
-gpui-kit = { version = "=0.9.1", features = ["gpui-fast"] }
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-fast", "component", "assets", "x11"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 mimalloc.workspace = true
 rfd = "0.17"
