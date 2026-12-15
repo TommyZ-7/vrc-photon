@@ -68,8 +68,8 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # (submenu safe triangle), and the plain-text rich-text feature gate that keeps
 # Markdown/HTML parsers out of PhotoN's build.
 # Branch: vrc-100-trial (based on v1.0.0).
-gpui-component = { git = "https://github.com/TommyZ-7/gpui-kit", rev = "3d5196c212983d2b31f2081bcc09d644ab909eeb" }
-gpui-base = { git = "https://github.com/TommyZ-7/gpui-kit", rev = "3d5196c212983d2b31f2081bcc09d644ab909eeb" }
+gpui-component = { git = "https://github.com/TommyZ-7/gpui-kit", rev = "bc24b6f3472d926fb9293b6f8bb40dbcee758f0b" }
+gpui-base = { git = "https://github.com/TommyZ-7/gpui-kit", rev = "bc24b6f3472d926fb9293b6f8bb40dbcee758f0b" }
 # Fork-only patches for #537 (1536x1536 atlas), #579 (BC7 texture arrays) and
 # RGBA8 texture arrays, plus Windows polychrome upload fixes.
 # Branch: vrc-0.1.23-atlas-1536.
