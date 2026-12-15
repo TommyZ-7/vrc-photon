@@ -1,6 +1,6 @@
 # #818 右クリックメニューのサブメニュー斜め移動 (safe triangle) 実装計画
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** `PopupMenu` のサブメニューに safe triangle を実装し、斜め移動中に親メニューの別項目へ hover してサブメニューが閉じる誤操作を防ぐ。
 
@@ -43,7 +43,7 @@
 - Produces: `const SAFE_TRIANGLE_PADDING: Pixels = px(16.);`
 - Produces: `fn point_in_safe_triangle(cursor: Point<Pixels>, apex: Point<Pixels>, submenu_bounds: Bounds<Pixels>, side: Side) -> bool`
 
-- [ ] **Step 1: 失敗する幾何テストを書く**
+- [x] **Step 1: 失敗する幾何テストを書く**
 
 `mod tests` に、右開き・左開き・上下反転・短いサブメニューの余白を検証するテストを追加する。例:
 
@@ -70,21 +70,21 @@ fn safe_triangle_pads_short_submenus_and_works_on_the_left_and_flipped() {
 }
 ```
 
-- [ ] **Step 2: テストを実行して失敗を確認する**
+- [x] **Step 2: テストを実行して失敗を確認する**
 
 Run: `cargo test -p gpui-component --features gpui-fast,test-support --lib safe_triangle --locked`
 Expected: `point_in_safe_triangle` 未定義で FAIL。
 
-- [ ] **Step 3: 幾何関数を実装する**
+- [x] **Step 3: 幾何関数を実装する**
 
 `popup_menu.rs` に定数と次を実装する。手前辺は `Side::Right` なら `submenu_bounds.left()`、`Side::Left` なら `submenu_bounds.right()`。底辺 2 点の y は `top() - SAFE_TRIANGLE_PADDING` と `bottom() + SAFE_TRIANGLE_PADDING`。点が三角形の内部または辺上にあるとき true を返す符号付き面積判定を使う（`Pixels` は `f32::from` で数値化する）。
 
-- [ ] **Step 4: テストを実行して合格を確認する**
+- [x] **Step 4: テストを実行して合格を確認する**
 
 Run: `cargo test -p gpui-component --features gpui-fast,test-support --lib safe_triangle --locked`
 Expected: PASS。
 
-- [ ] **Step 5: コミット**
+- [x] **Step 5: コミット**
 
 ```bash
 git add crates/component/src/menu/popup_menu.rs
@@ -106,7 +106,7 @@ git commit -m "feat(menu): add safe triangle geometry for submenus"
 - Produces: `fn on_surface_mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>)`
 - Produces: `fn hover_item(&mut self, ix: usize, clickable: bool, is_submenu: bool, hovered: bool, window: &mut Window, cx: &mut Context<Self>)`
 
-- [ ] **Step 1: 失敗する hover 保留テストを書く**
+- [x] **Step 1: 失敗する hover 保留テストを書く**
 
 既存の `open_submenu` 方式に合わせたテスト用メニュー（親: 先頭項目 / サブメニュー行 / 下の項目、サブメニュー: 3項目）をヘルパーで開く。サブメニュー行の中央へ `simulate_mouse_move` して開いた後、下の項目の中央へ移動する。下の項目の中央が三角形内に入る座標で:
 
@@ -119,25 +119,25 @@ assert!(menu.read_with(cx, |menu, _| menu.active_submenu().is_some()));
 
 三角形外（親メニューの左端寄りを真下に移動）では即座に下の行へ切り替わることも同じテストまたは隣のテストで確認する。
 
-- [ ] **Step 2: テストを実行して失敗を確認する**
+- [x] **Step 2: テストを実行して失敗を確認する**
 
 Run: `cargo test -p gpui-component --features gpui-fast,test-support --lib menu_safe_triangle --locked`
 Expected: 現行の即時 `selected_index` 更新により FAIL。
 
-- [ ] **Step 3: 状態とカーソル履歴を実装する**
+- [x] **Step 3: 状態とカーソル履歴を実装する**
 
 `PopupMenu::with_focus_handle` で新フィールドを初期化する。`record_pointer_position` は同じ座標を無視して `pointer_previous = pointer_last; pointer_last = Some(position)` とする。`pointer_apex(current)` は `pointer_last == Some(current)` なら `pointer_previous`、それ以外は `pointer_last` を返す（どちらのリスナー順でも直前位置を使えるようにする）。`cursor_in_safe_triangle` は `active_submenu()` の実測 `bounds` が正のサイズを持つとき、`side_of(bounds, self.bounds)` と `pointer_apex(cursor)` で Task 1 の判定を呼ぶ。
 
-- [ ] **Step 4: hover とルート surface を配線する**
+- [x] **Step 4: hover とルート surface を配線する**
 
 `render()` のルート surface に `.on_mouse_move(cx.listener(Self::on_surface_mouse_move))` を追加する。`on_surface_mouse_move` は `record_pointer_position(event.position)` を行い、保留中なら三角形内で保留維持、外れたら保留を解除してその行を選択する。`render_item` の `on_hover` の選択処理を `hover_item` に移し、hover 開始時は「別行が選択中にサブメニューが開いていて三角形内」なら `selected_index` を変えず `deferred_hover = Some(ix)` にする。それ以外は従来どおりフォーカス処理と `selected_index = Some(ix)` を行う。hover 解除時は保留中の行なら保留だけを解除する（カーソル履歴は消さない）。
 
-- [ ] **Step 5: テストを実行して合格を確認する**
+- [x] **Step 5: テストを実行して合格を確認する**
 
 Run: `cargo test -p gpui-component --features gpui-fast,test-support --lib menu_safe_triangle --locked`
 Expected: PASS（タイマーはまだ未実装で、移動だけで保留・即時切替を確認）。
 
-- [ ] **Step 6: コミット**
+- [x] **Step 6: コミット**
 
 ```bash
 git add crates/component/src/menu/popup_menu.rs
@@ -155,7 +155,7 @@ git commit -m "feat(menu): defer submenu hover inside the safe triangle"
 - Produces: `fn schedule_deferred_hover(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>)`
 - Produces: `fn cancel_deferred_hover(&mut self)`
 
-- [ ] **Step 1: 失敗するタイマーテストを書く**
+- [x] **Step 1: 失敗するタイマーテストを書く**
 
 1. 三角形内の下の行へ hover して保留した後、`cx.background_executor().advance_clock` 相当で 300ms 進める（`cx.executor().advance_clock(Duration::from_millis(300))` とフレーム描画）と、下の行が選択されてサブメニューが閉じることを確認するテスト。
 2. 200ms 進めた後に三角形内で少し移動し、さらに 200ms 進めてもまだ保留中、最後に 100ms 進めると切り替わることを確認するテスト。
@@ -165,23 +165,23 @@ git commit -m "feat(menu): defer submenu hover inside the safe triangle"
 // -> 100ms: 下の行が選択されている。
 ```
 
-- [ ] **Step 2: テストを実行して失敗を確認する**
+- [x] **Step 2: テストを実行して失敗を確認する**
 
 Run: `cargo test -p gpui-component --features gpui-fast,test-support --lib menu_safe_triangle --locked`
 Expected: タイマー未実装で 300ms 後に切り替わらず FAIL。
 
-- [ ] **Step 3: タイマーを実装する**
+- [x] **Step 3: タイマーを実装する**
 
 `schedule_deferred_hover` は世代番号をインクリメントし、`deferred_hover = Some(ix)` を設定し、`cx.spawn_in(window, async move |this, cx| { cx.background_executor().timer(SAFE_TRIANGLE_GRACE).await; ... })` を `deferred_task` に保持する。満了時は世代と `deferred_hover` が一致するときだけ、対象がクリック可能な行であることを確認して `hover_item` と同じ選択処理を行う。`cancel_deferred_hover` は `deferred_hover = None`、`deferred_task = None`、世代番号を進める（Task の drop でキャンセルされる）。
 
 タイマー開始は保留行 hover 時と、`on_surface_mouse_move` で保留中かつ三角形内のとき。三角形外の移動・保留行の hover 解除・操作クリアでは `cancel_deferred_hover` を呼ぶ。
 
-- [ ] **Step 4: テストを実行して合格を確認する**
+- [x] **Step 4: テストを実行して合格を確認する**
 
 Run: `cargo test -p gpui-component --features gpui-fast,test-support --lib menu_safe_triangle --locked`
 Expected: PASS。
 
-- [ ] **Step 5: コミット**
+- [x] **Step 5: コミット**
 
 ```bash
 git add crates/component/src/menu/popup_menu.rs
@@ -199,18 +199,18 @@ git commit -m "feat(menu): switch deferred hover after a 300ms grace period"
 - Produces: `fn clear_safe_triangle(&mut self)`
 - Produces: `fn clear_safe_triangle_in_chain(&mut self, cx: &mut Context<Self>)`
 
-- [ ] **Step 1: 失敗する解除・左開きテストを書く**
+- [x] **Step 1: 失敗する解除・左開きテストを書く**
 
 - 三角形内の下の行へ hover して保留した後、サブメニュー内へ `simulate_mouse_move` し、300ms 進めてもサブメニュー行が選択されたままであること。
 - 保留中に矢印キー（例: `SelectDown`）やクリック操作を行い、その後 300ms 進めても古い保留行へ戻らないこと。
 - 左開きのサブメニュー（既存 `open_submenu(cx, 430.)` の部屋設定相当）でも斜め移動で閉じないこと。
 
-- [ ] **Step 2: テストを実行して失敗を確認する**
+- [x] **Step 2: テストを実行して失敗を確認する**
 
 Run: `cargo test -p gpui-component --features gpui-fast,test-support --lib menu_safe_triangle --locked`
 Expected: 解除未実装のため、300ms 後に古い保留行へ切り替わって FAIL。
 
-- [ ] **Step 3: 解除処理を配線する**
+- [x] **Step 3: 解除処理を配線する**
 
 `clear_safe_triangle` は `cancel_deferred_hover` に加えて `pointer_last` / `pointer_previous` を `None` に戻す。`clear_safe_triangle_in_chain` は自分と親メニュー鎖へ再帰する。
 
@@ -218,17 +218,17 @@ Expected: 解除未実装のため、300ms 後に古い保留行へ切り替わ�
 - `on_click`、`confirm`、`dismiss`、`select_up/down/left/right` の冒頭で `clear_safe_triangle_in_chain` を呼ぶ。クリック・キーボードの既存処理順は変えない。
 - 既存の `a_disabled_submenu_does_not_open_on_hover` など既存テストを壊さないよう、無効行 hover 時は保留も選択もしない。
 
-- [ ] **Step 4: テストを実行して合格を確認する**
+- [x] **Step 4: テストを実行して合格を確認する**
 
 Run: `cargo test -p gpui-component --features gpui-fast,test-support --lib --locked`
 Expected: 全 lib テスト PASS（既存テスト含む）。
 
-- [ ] **Step 5: fmt / clippy を実行する**
+- [x] **Step 5: fmt / clippy を実行する**
 
 Run: `cargo fmt --all -- --check && cargo clippy -p gpui-component --features gpui-fast,test-support --lib --locked -- -D warnings`
 Expected: 差分・警告なし。必要なら `cargo fmt --all` で整形してから再実行。
 
-- [ ] **Step 6: コミット**
+- [x] **Step 6: コミット**
 
 ```bash
 git add crates/component/src/menu/popup_menu.rs
@@ -246,11 +246,11 @@ git commit -m "fix(menu): clear deferred submenu hover on interactions"
 - Consumes: fork branch `vrc-100-trial` の新 commit SHA
 - Produces: PhotoN の patch rev 更新
 
-- [ ] **Step 1: fork を push する**
+- [x] **Step 1: fork を push する**
 
 `/home/tommyz7/work-saeki/gpui-kit-fork-v100` で `git push origin vrc-100-trial` を実行し、`git rev-parse HEAD` の SHA を控える。既存の未コミット変更がないことを `git status --short` で確認してから push する。
 
-- [ ] **Step 2: 実装ブランチを worktree で作る**
+- [x] **Step 2: 実装ブランチを worktree で作る**
 
 docs PR を main へマージした後、`main` を更新してから worktree を作る:
 
@@ -258,21 +258,21 @@ docs PR を main へマージした後、`main` を更新してから worktree �
 git worktree add ../vrc-photo-manager-818 -b feat/818-menu-safe-triangle
 ```
 
-- [ ] **Step 3: Cargo.toml と Cargo.lock を更新する**
+- [x] **Step 3: Cargo.toml と Cargo.lock を更新する**
 
 `[patch.crates-io]` のコメントを「#428（開アニメーション）と #818（safe triangle）」に更新し、`gpui-component` / `gpui-base` の `rev` を fork の新 SHA に揃える。その後 `Cargo.lock` を更新する（`cargo metadata --format-version 1` などで解決させ、`git diff Cargo.lock` で rev と checksum の変化だけを確認）。
 
-- [ ] **Step 4: patch 解決とビルドを確認する**
+- [x] **Step 4: patch 解決とビルドを確認する**
 
 Run: `bash scripts/check-gpui-patches.sh`
 Expected: 全クレートが期待する fork repo / rev に解決され OK。
 
-- [ ] **Step 5: workspace 検証を実行する**
+- [x] **Step 5: workspace 検証を実行する**
 
 Run: `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
 Expected: すべて PASS。
 
-- [ ] **Step 6: コミットと PR**
+- [x] **Step 6: コミットと PR**
 
 ```bash
 git add Cargo.toml Cargo.lock
@@ -286,5 +286,5 @@ PR を作成し、ラベル `enhancement` を付ける。CI と Release の bund
 **Files:**
 - Modify: `docs/superpowers/plans/2026-12-15-issue-818-menu-safe-triangle.md`
 
-- [ ] **Step 1: docs PR でチェックボックスを `- [x]` に更新する**
-- [ ] **Step 2: CI green を確認してマージする**
+- [x] **Step 1: docs PR でチェックボックスを `- [x]` に更新する**
+- [x] **Step 2: CI green を確認してマージする**
