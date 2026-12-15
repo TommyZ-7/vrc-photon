@@ -431,6 +431,85 @@ fn trailing_partial_log_line_is_ingested_after_it_completes() {
 }
 
 #[test]
+fn unread_log_blocks_photo_linking_until_ingestion_catches_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut daemon = test_daemon(&dir);
+    let photo_dir = dir.path().join("photos");
+    let photo_path = photo_dir.join("VRChat_2026-10-21_21-24-00.000_4x3.png");
+    write_photo(&photo_path);
+    let log_path = dir.path().join("logs/output_log_2026-10-21_21-00-00.txt");
+    let join = "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)";
+    let after_photo = "2026.10.21 21:24:30 Debug      -  [Behaviour] OnPlayerJoined X (usr_x)";
+    std::fs::write(&log_path, "unread line\n").unwrap();
+
+    {
+        let db = daemon.db.lock().unwrap();
+        let world = db.upsert_world("wrld_test", None, None).unwrap();
+        let join_at = vrc_photon_core::log_parser::parse_line(join)
+            .unwrap()
+            .timestamp_utc();
+        let after_at = vrc_photon_core::log_parser::parse_line(after_photo)
+            .unwrap()
+            .timestamp_utc();
+        let session = db
+            .create_session(
+                log_path.to_str().unwrap(),
+                join_at,
+                world,
+                Some("12345~region(jp)"),
+            )
+            .unwrap();
+        db.update_session_observed_until(session, after_at)
+            .unwrap();
+    }
+
+    daemon.scan_photos().unwrap();
+    {
+        let db = daemon.db.lock().unwrap();
+        let photo = db
+            .photo_by_path(photo_path.to_str().unwrap())
+            .unwrap()
+            .unwrap();
+        assert!(
+            db.photo_context(photo.id).unwrap().is_none(),
+            "an unread log must block linking during the scan"
+        );
+    }
+
+    daemon.ingest_logs().unwrap();
+    let db = daemon.db.lock().unwrap();
+    let photo = db
+        .photo_by_path(photo_path.to_str().unwrap())
+        .unwrap()
+        .unwrap();
+    assert!(db.photo_context(photo.id).unwrap().is_some());
+}
+
+#[test]
+fn latest_log_is_caught_up_requires_offset_to_match_file_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut daemon = test_daemon(&dir);
+    let log_path = dir.path().join("logs/output_log_2026-10-21_21-00-00.txt");
+    let join = "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)";
+    std::fs::write(&log_path, format!("{join}\npart")).unwrap();
+
+    assert!(!daemon.latest_log_is_caught_up().unwrap());
+    daemon.ingest_logs().unwrap();
+    assert!(!daemon.latest_log_is_caught_up().unwrap());
+
+    let mut file = File::options().append(true).open(&log_path).unwrap();
+    writeln!(file).unwrap();
+    drop(file);
+    daemon.ingest_logs().unwrap();
+    assert!(daemon.latest_log_is_caught_up().unwrap());
+
+    std::fs::write(&log_path, "short\n").unwrap();
+    assert!(!daemon.latest_log_is_caught_up().unwrap());
+    daemon.ingest_logs().unwrap();
+    assert!(daemon.latest_log_is_caught_up().unwrap());
+}
+
+#[test]
 fn relog_command_clears_a_log_error_and_reads_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let photo_dir = dir.path().join("photos");
