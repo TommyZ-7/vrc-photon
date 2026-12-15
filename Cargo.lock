@@ -2421,7 +2421,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "1.0.0"
-source = "git+https://github.com/TommyZ-7/gpui-kit?rev=34e91d1c68e74fbd9ca99b6e7cac8dca53470864#34e91d1c68e74fbd9ca99b6e7cac8dca53470864"
+source = "git+https://github.com/TommyZ-7/gpui-kit?rev=bc24b6f3472d926fb9293b6f8bb40dbcee758f0b#bc24b6f3472d926fb9293b6f8bb40dbcee758f0b"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -2459,7 +2459,7 @@ dependencies = [
 [[package]]
 name = "gpui-component"
 version = "1.0.0"
-source = "git+https://github.com/TommyZ-7/gpui-kit?rev=34e91d1c68e74fbd9ca99b6e7cac8dca53470864#34e91d1c68e74fbd9ca99b6e7cac8dca53470864"
+source = "git+https://github.com/TommyZ-7/gpui-kit?rev=bc24b6f3472d926fb9293b6f8bb40dbcee758f0b#bc24b6f3472d926fb9293b6f8bb40dbcee758f0b"
 dependencies = [
  "anyhow",
  "core-text",
