@@ -115,7 +115,7 @@ impl App {
     ) {
         let entity = cx.entity();
         let panel_deep = self.palette.panel_deep;
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        let _ = window.open_alert_dialog(cx, move |alert, _, _| {
             let entity = entity.clone();
             alert
                 .title(tr!("deletion.force.title"))

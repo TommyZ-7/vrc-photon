@@ -142,7 +142,11 @@ fn main() {
                 WindowBackgroundAppearance::Transparent
             };
             let window_options = WindowOptions {
-                window_bounds: Some(WindowBounds::centered(size(px(width), px(height)), cx)),
+                window_bounds: Some(WindowBounds::centered(
+                    None,
+                    size(px(width), px(height)),
+                    cx,
+                )),
                 window_min_size: Some(size(px(1080.), px(700.))),
                 // The shell draws its own titlebar (Task 14); ask the compositor
                 // for client decorations.
@@ -150,11 +154,14 @@ fn main() {
                 window_background,
                 ..TitleBar::window_options()
             };
-            let (_, app) = gpui_kit::open_window(window_options, cx, |window, cx| {
+            let open_window = gpui_kit::open_window(window_options, cx, move |window, cx| {
                 window.set_window_title("VRC PhotoN");
                 cx.new(|cx| App::new(window, cx, &options))
+            });
+            cx.spawn(async move |cx| match open_window.await {
+                Ok((_, app)) => cx.update(|cx| register_global_actions(cx, app)),
+                Err(error) => exit_startup_failure("cannot open the main window", error),
             })
-            .unwrap_or_else(|error| exit_startup_failure("cannot open the main window", error));
-            register_global_actions(cx, app);
+            .detach();
         });
 }

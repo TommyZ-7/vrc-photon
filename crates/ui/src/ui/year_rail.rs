@@ -279,14 +279,6 @@ impl YearRail {
     }
 }
 
-impl IntoElement for YearRail {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 pub(crate) struct YearRailPrepaint {
     gutter: Hitbox,
     track: Hitbox,

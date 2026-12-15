@@ -354,7 +354,7 @@ impl App {
         if needs_discord_consent(&self.settings.current) {
             let entity = cx.entity();
             let panel_deep = self.palette.panel_deep;
-            window.open_alert_dialog(cx, move |alert, _, _| {
+            let _ = window.open_alert_dialog(cx, move |alert, _, _| {
                 let entity = entity.clone();
                 alert
                     .title(tr!("integrations.discord.auto.consent.title"))
@@ -517,7 +517,7 @@ impl App {
             Ok(count) => {
                 let entity = cx.entity();
                 let panel_deep = self.palette.panel_deep;
-                window.open_alert_dialog(cx, move |alert, _, _| {
+                let _ = window.open_alert_dialog(cx, move |alert, _, _| {
                     let entity = entity.clone();
                     alert
                         .title(tr!("integrations.discord.backlog.confirm.title"))
