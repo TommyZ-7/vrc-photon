@@ -4,8 +4,8 @@
 
 ## 1. 技術
 
-- `gpui-kit = "=0.9.1"`（`gpui-component` を含む）。
-- GPUI本体は `gpui-kit` が固定する `gpui-pre` 0.3.12。アプリから直接 `gpui` クレートを追加しない。
+- `gpui-kit = "=1.0.0"`（`default-features = false`、features は `gpui-fast` / `component` / `assets` / `x11`、`gpui-component` を含む。MSRV は Rust 1.100）。
+- GPUI本体は `gpui-fast` 0.1.23（Fast-only。`gpui-pre` / 公式 `gpui` は依存ツリーに含めない）。アプリから直接 `gpui` クレートを追加しない。
 - 日本語フォントは `crates/ui/assets/NotoSansJP.ttf` をバンドルし、起動時に登録する。
 - `crates/ui/src/main.rs` はブートストラップだけを持ち、`App` は `app.rs`、状態型は `state/`、画面と共通部品は `ui/` に分割する（[architecture.md](architecture.md) §3）。
 - 色は実行時に決まる。保存されたテーマ（メイン／サブ、§2.9）から `Palette` を導出し、`apply_component_theme` が `gpui_component` のテーマへ反映する（パレットが暗系なら Dark、明系なら Light）。ボタン等を個別に色指定しない。
