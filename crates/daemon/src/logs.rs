@@ -389,6 +389,49 @@ impl Daemon {
         Ok(())
     }
 
+    /// Returns true only when the latest log has no unread bytes. Missing log
+    /// configuration or log files do not block XMP/estimated linking; an
+    /// unreadable latest log does.
+    pub(crate) fn latest_log_is_caught_up(&mut self) -> Result<bool> {
+        let Some(log_dir) = self.settings.log_dir() else {
+            return Ok(true);
+        };
+        if !log_dir.is_dir() {
+            return Ok(true);
+        }
+        if self
+            .log_locator
+            .as_ref()
+            .is_none_or(|locator| locator.dir() != log_dir.as_path())
+        {
+            self.log_locator = Some(LogLocator::new(log_dir));
+        }
+        let Some(locator) = self.log_locator.as_mut() else {
+            return Ok(true);
+        };
+        let path = match locator.latest() {
+            Ok(Some(path)) => path,
+            Ok(None) => return Ok(true),
+            Err(error) => {
+                tracing::warn!(%error, "cannot resolve latest log for link gating");
+                return Ok(false);
+            }
+        };
+        let size = match std::fs::metadata(&path) {
+            Ok(metadata) => metadata.len() as i64,
+            Err(error) => {
+                tracing::warn!(%error, path = %path.display(), "cannot stat latest log for link gating");
+                return Ok(false);
+            }
+        };
+        let path_string = path.to_string_lossy();
+        let offset = {
+            let db = lock_db(&self.db);
+            db.log_offset(&path_string)?.unwrap_or(0)
+        };
+        Ok(offset == size)
+    }
+
     pub(crate) fn ingest_logs(&mut self) -> Result<()> {
         let Some(log_dir) = self.settings.log_dir() else {
             self.clear_daemon_error(DaemonOperation::Log)?;
@@ -500,6 +543,22 @@ impl Daemon {
             return Ok(pass);
         };
         if size < tail.offset {
+            {
+                let db = lock_db(&self.db);
+                let now = chrono::Utc::now().timestamp();
+                for session in db.open_sessions()? {
+                    if session.log_file == path_string {
+                        let ended_at = session_end_time(
+                            &db,
+                            Path::new(&session.log_file),
+                            session.started_at,
+                            now,
+                        );
+                        db.close_session(session.id, ended_at)?;
+                    }
+                }
+                db.set_log_offset(&path_string, size, mtime, 0, PARSER_VERSION)?;
+            }
             tail.offset = 0;
             tail.ingestor = LogIngestor::new(&path_string);
             tail.failed_offset = None;

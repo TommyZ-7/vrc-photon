@@ -29,12 +29,21 @@ fn store_link(
     })
 }
 
+/// Result of attempting to link one photo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkOutcome {
+    Linked,
+    NotLinked,
+    Deferred,
+}
+
 /// Links one photo to the VRChat session that was active at its capture time.
 ///
-/// Returns true when a session was found. The world name may be absent when
+/// Returns true when the photo is linked; a deferred result returns false even
+/// when a matching open session exists. The world name may be absent when
 /// VRChat did not log a display name and no XMP metadata is available.
 pub fn link_photo(db: &Db, photo: &Photo) -> Result<bool> {
-    link_photo_with(db, photo, estimated_link_enabled(db))
+    Ok(link_photo_with(db, photo, estimated_link_enabled(db))? == LinkOutcome::Linked)
 }
 
 pub fn estimated_link_enabled(db: &Db) -> bool {
@@ -47,11 +56,11 @@ pub fn estimated_link_enabled(db: &Db) -> bool {
     }
 }
 
-fn link_photo_with(db: &Db, photo: &Photo, estimated_enabled: bool) -> Result<bool> {
+fn link_photo_with(db: &Db, photo: &Photo, estimated_enabled: bool) -> Result<LinkOutcome> {
     let xmp = metadata::read_xmp(Path::new(&photo.abs_path))
         .ok()
         .flatten();
-    link_photo_with_xmp(db, photo, xmp, estimated_enabled)
+    link_photo_with_xmp_outcome(db, photo, xmp, estimated_enabled)
 }
 
 /// Links one photo using XMP metadata that the caller already read.
@@ -64,9 +73,27 @@ pub fn link_photo_with_xmp(
     xmp: Option<XmpMetadata>,
     estimated_enabled: bool,
 ) -> Result<bool> {
+    Ok(link_photo_with_xmp_outcome(db, photo, xmp, estimated_enabled)? == LinkOutcome::Linked)
+}
+
+/// Links one photo and reports whether the attempt was linked, not linked,
+/// or deferred until more log data is ingested.
+pub fn link_photo_with_xmp_outcome(
+    db: &Db,
+    photo: &Photo,
+    xmp: Option<XmpMetadata>,
+    estimated_enabled: bool,
+) -> Result<LinkOutcome> {
     let session = db.session_at(photo.captured_at_utc)?;
 
     if let Some(session) = session {
+        if session.ended_at.is_none()
+            && db
+                .session_observed_until(session.id)?
+                .is_some_and(|observed| photo.captured_at_utc > observed)
+        {
+            return Ok(LinkOutcome::Deferred);
+        }
         let world = db.world_by_id(session.world_id)?;
         let xmp_name = xmp.as_ref().and_then(|xmp| xmp.world_name.as_deref());
         if let (Some(world), Some(xmp_name)) = (world.as_ref(), xmp_name) {
@@ -109,7 +136,7 @@ pub fn link_photo_with_xmp(
             })
             .collect::<Vec<_>>();
         store_link(db, &context, photo.id, &players)?;
-        return Ok(true);
+        return Ok(LinkOutcome::Linked);
     }
 
     if estimated_enabled {
@@ -119,16 +146,16 @@ pub fn link_photo_with_xmp(
             .photo_context(photo.id)?
             .is_some_and(|context| matches!(context.link_method.as_str(), "log" | "log+xmp"));
         if protected {
-            return Ok(true);
+            return Ok(LinkOutcome::Linked);
         }
         if let Some((context, players)) = estimated_link(db, photo, &xmp)? {
             store_link(db, &context, photo.id, &players)?;
-            return Ok(true);
+            return Ok(LinkOutcome::Linked);
         }
     }
 
     let Some(xmp) = xmp else {
-        return Ok(false);
+        return Ok(LinkOutcome::NotLinked);
     };
     let world_id = match xmp.world_id.as_deref() {
         Some(world_id) => {
@@ -148,7 +175,7 @@ pub fn link_photo_with_xmp(
         linked_at: chrono::Utc::now().to_rfc3339(),
     };
     store_link(db, &context, photo.id, &[])?;
-    Ok(true)
+    Ok(LinkOutcome::Linked)
 }
 
 /// Builds the estimated context for a photo no session contains.
@@ -230,10 +257,10 @@ pub fn relink_unlinked(db: &Db, limit: i64) -> Result<usize> {
     let now = chrono::Utc::now().timestamp();
     let mut linked = 0;
     for photo in db.unlinked_photos_due(limit, now)? {
-        if link_photo_with(db, &photo, estimated_enabled)? {
-            linked += 1;
-        } else {
-            db.record_link_attempt(photo.id, now)?;
+        match link_photo_with(db, &photo, estimated_enabled)? {
+            LinkOutcome::Linked => linked += 1,
+            LinkOutcome::NotLinked => db.record_link_attempt(photo.id, now)?,
+            LinkOutcome::Deferred => {}
         }
     }
     Ok(linked)
@@ -579,6 +606,12 @@ mod tests {
                 "2026.10.21 21:26:00 Debug      -  [Behaviour] OnPlayerJoined Mio Final (usr_a)",
             )
             .unwrap();
+        ingestor
+            .ingest_line(
+                &db,
+                "2026.10.21 21:26:02 Debug      -  [Behaviour] unrelated event",
+            )
+            .unwrap();
 
         let photo_id = insert_photo(&db, rejoin_at + 1);
         let photo = db.photo_by_id(photo_id).unwrap().unwrap();
@@ -586,6 +619,76 @@ mod tests {
         let players = db.photo_players(photo_id).unwrap();
         assert_eq!(players.len(), 1);
         assert_eq!(players[0].display_name, "Mio Final");
+    }
+
+    #[test]
+    fn defers_photo_beyond_an_open_sessions_ingested_range() {
+        let db = Db::open_in_memory().unwrap();
+        let mut ingestor = LogIngestor::new("log.txt");
+        for line in [
+            "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)",
+            "2026.10.21 21:24:00 Debug      -  [Behaviour] unrelated event",
+        ] {
+            ingestor.ingest_line(&db, line).unwrap();
+        }
+        let photo_id = insert_photo(&db, ts_at("21:24:30"));
+        let photo = db.photo_by_id(photo_id).unwrap().unwrap();
+        let xmp = Some(XmpMetadata {
+            world_name: Some("XMP World".to_string()),
+            world_id: Some("wrld_xmp".to_string()),
+            author: None,
+        });
+
+        let outcome = link_photo_with_xmp_outcome(&db, &photo, xmp, true).unwrap();
+        assert_eq!(outcome, LinkOutcome::Deferred);
+        assert!(db.photo_context(photo_id).unwrap().is_none());
+        assert_eq!(link_state(&db, photo_id), (0, None));
+    }
+
+    #[test]
+    fn links_photo_within_an_open_sessions_ingested_range() {
+        let db = Db::open_in_memory().unwrap();
+        let mut ingestor = LogIngestor::new("log.txt");
+        for line in [
+            "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)",
+            "2026.10.21 21:24:00 Debug      -  [Behaviour] unrelated event",
+        ] {
+            ingestor.ingest_line(&db, line).unwrap();
+        }
+        let photo_id = insert_photo(&db, ts_at("21:23:30"));
+        let photo = db.photo_by_id(photo_id).unwrap().unwrap();
+
+        let outcome = link_photo_with_xmp_outcome(&db, &photo, None, true).unwrap();
+        assert_eq!(outcome, LinkOutcome::Linked);
+        assert!(db.photo_context(photo_id).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_null_observed_until_keeps_legacy_open_session_linking() {
+        let db = Db::open_in_memory().unwrap();
+        let world = db.upsert_world("wrld_test", None, None).unwrap();
+        db.create_session("log.txt", 1_700_000_000, world, None)
+            .unwrap();
+        let photo_id = insert_photo(&db, 1_700_000_001);
+        let photo = db.photo_by_id(photo_id).unwrap().unwrap();
+        assert!(link_photo(&db, &photo).unwrap());
+        assert!(db.photo_context(photo_id).unwrap().is_some());
+    }
+
+    #[test]
+    fn relink_unlinked_does_not_back_off_a_deferred_photo() {
+        let db = Db::open_in_memory().unwrap();
+        let mut ingestor = LogIngestor::new("log.txt");
+        ingestor
+            .ingest_line(
+                &db,
+                "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)",
+            )
+            .unwrap();
+        let photo_id = insert_photo(&db, ts_at("21:24:30"));
+
+        assert_eq!(relink_unlinked(&db, 10).unwrap(), 0);
+        assert_eq!(link_state(&db, photo_id), (0, None));
     }
 
     fn link_state(db: &Db, photo_id: i64) -> (i64, Option<i64>) {

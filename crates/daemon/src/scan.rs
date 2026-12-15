@@ -22,15 +22,17 @@ where
     let mut linked = 0;
     for photo in photos {
         let xmp = read_xmp(&photo);
-        let is_linked = {
+        let outcome = {
             let db = lock_db(db);
-            linker::link_photo_with_xmp(&db, &photo, xmp, estimated_enabled)?
+            linker::link_photo_with_xmp_outcome(&db, &photo, xmp, estimated_enabled)?
         };
-        if is_linked {
-            linked += 1;
-        } else {
-            let db = lock_db(db);
-            db.record_link_attempt(photo.id, now)?;
+        match outcome {
+            linker::LinkOutcome::Linked => linked += 1,
+            linker::LinkOutcome::NotLinked => {
+                let db = lock_db(db);
+                db.record_link_attempt(photo.id, now)?;
+            }
+            linker::LinkOutcome::Deferred => {}
         }
     }
     Ok(linked)
@@ -688,6 +690,9 @@ impl Daemon {
     }
 
     pub(crate) fn link_unlinked(&mut self) -> Result<()> {
+        if !self.latest_log_is_caught_up()? {
+            return Ok(());
+        }
         let now = chrono::Utc::now().timestamp();
         let (photos, estimated_enabled) = {
             let db = lock_db(&self.db);

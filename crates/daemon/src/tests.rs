@@ -390,6 +390,174 @@ fn large_appended_log_is_ingested_in_bounded_passes() {
 }
 
 #[test]
+fn startup_with_line_budget_backlog_links_photos_to_capture_time_instances() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo_dir = dir.path().join("photos");
+    let log_dir = dir.path().join("logs");
+    std::fs::create_dir_all(&photo_dir).unwrap();
+    std::fs::create_dir_all(&log_dir).unwrap();
+    let first_photo = photo_dir.join("VRChat_2026-10-21_21-24-00.000_4x3.png");
+    let second_photo = photo_dir.join("VRChat_2026-10-21_21-26-00.000_4x3.png");
+    write_photo(&first_photo);
+    write_photo(&second_photo);
+
+    let log_path = log_dir.join("output_log_2026-10-21_21-00-00.txt");
+    let join_a =
+        "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_first:11111~region(jp)";
+    let name_a =
+        "2026.10.21 21:23:13 Debug      -  [Behaviour] Joining or Creating Room: First World";
+    let join_b =
+        "2026.10.21 21:25:12 Debug      -  [Behaviour] Joining wrld_second:22222~region(us)";
+    let name_b =
+        "2026.10.21 21:25:13 Debug      -  [Behaviour] Joining or Creating Room: Second World";
+    let leave_b = "2026.10.21 21:27:00 Debug      -  [Behaviour] Unloading scenes";
+    let filler = "2026.10.21 21:23:30 Debug      -  [Behaviour] filler";
+    let mut lines = vec![join_a.to_string(), name_a.to_string()];
+    while lines.len() < LOG_READ_MAX_LINES {
+        lines.push(filler.to_string());
+    }
+    lines.extend([join_b.to_string(), name_b.to_string(), leave_b.to_string()]);
+    let content = format!("{}\n", lines.join("\n"));
+    std::fs::write(&log_path, &content).unwrap();
+
+    let db_path = dir.path().join("library.db");
+    let mut daemon = Daemon::open(&db_path, Some(photo_dir), Some(log_dir)).unwrap();
+    daemon.set_ipc_endpoint(None);
+    daemon.run_once().unwrap();
+
+    {
+        let db = Db::open(&db_path).unwrap();
+        for path in [&first_photo, &second_photo] {
+            let photo = db
+                .photo_by_path(path.to_str().unwrap())
+                .unwrap()
+                .expect("photo indexed");
+            assert!(
+                db.photo_context(photo.id).unwrap().is_none(),
+                "photos must stay unlinked while the line-budget backlog remains"
+            );
+            let attempts: i64 = db
+                .connection()
+                .query_row(
+                    "SELECT link_attempts FROM photos WHERE id = ?1",
+                    [photo.id],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(attempts, 0);
+        }
+        assert_ne!(
+            db.log_offset(log_path.to_str().unwrap()).unwrap(),
+            Some(content.len() as i64)
+        );
+    }
+
+    while !daemon.latest_log_is_caught_up().unwrap() {
+        daemon.ingest_logs().unwrap();
+    }
+    let db = Db::open(&db_path).unwrap();
+    for (path, expected_instance, expected_world_name) in [
+        (&first_photo, "11111~region(jp)", "First World"),
+        (&second_photo, "22222~region(us)", "Second World"),
+    ] {
+        let photo = db.photo_by_path(path.to_str().unwrap()).unwrap().unwrap();
+        let context = db.photo_context(photo.id).unwrap().expect("photo linked");
+        let expected_session = db
+            .session_at(photo.captured_at_utc)
+            .unwrap()
+            .expect("capture-time session");
+        assert_eq!(context.session_id, Some(expected_session.id));
+        assert_eq!(context.instance_id.as_deref(), Some(expected_instance));
+        assert_eq!(context.world_name.as_deref(), Some(expected_world_name));
+    }
+}
+
+#[test]
+fn startup_with_byte_budget_backlog_links_photos_to_capture_time_instances() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo_dir = dir.path().join("photos");
+    let log_dir = dir.path().join("logs");
+    std::fs::create_dir_all(&photo_dir).unwrap();
+    std::fs::create_dir_all(&log_dir).unwrap();
+    let first_photo = photo_dir.join("VRChat_2026-10-21_21-24-00.000_4x3.png");
+    let second_photo = photo_dir.join("VRChat_2026-10-21_21-26-00.000_4x3.png");
+    write_photo(&first_photo);
+    write_photo(&second_photo);
+
+    let log_path = log_dir.join("output_log_2026-10-21_21-00-00.txt");
+    let join_a =
+        "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_first:11111~region(jp)";
+    let name_a =
+        "2026.10.21 21:23:13 Debug      -  [Behaviour] Joining or Creating Room: First World";
+    let join_b =
+        "2026.10.21 21:25:12 Debug      -  [Behaviour] Joining wrld_second:22222~region(us)";
+    let name_b =
+        "2026.10.21 21:25:13 Debug      -  [Behaviour] Joining or Creating Room: Second World";
+    let leave_b = "2026.10.21 21:27:00 Debug      -  [Behaviour] Unloading scenes";
+    let payload = "x".repeat(1_000_000);
+    let filler = format!("2026.10.21 21:23:30 Debug      -  [Behaviour] {payload}");
+    let mut content = format!("{join_a}\n{name_a}\n");
+    for _ in 0..9 {
+        content.push_str(&filler);
+        content.push('\n');
+    }
+    content.push_str(&format!("{join_b}\n{name_b}\n{leave_b}\n"));
+    assert!((content.len() as u64) > LOG_READ_MAX_BYTES);
+    std::fs::write(&log_path, &content).unwrap();
+
+    let db_path = dir.path().join("library.db");
+    let mut daemon = Daemon::open(&db_path, Some(photo_dir), Some(log_dir)).unwrap();
+    daemon.set_ipc_endpoint(None);
+    daemon.run_once().unwrap();
+
+    {
+        let db = Db::open(&db_path).unwrap();
+        for path in [&first_photo, &second_photo] {
+            let photo = db
+                .photo_by_path(path.to_str().unwrap())
+                .unwrap()
+                .expect("photo indexed");
+            assert!(
+                db.photo_context(photo.id).unwrap().is_none(),
+                "photos must stay unlinked while the byte-budget backlog remains"
+            );
+            let attempts: i64 = db
+                .connection()
+                .query_row(
+                    "SELECT link_attempts FROM photos WHERE id = ?1",
+                    [photo.id],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(attempts, 0);
+        }
+        assert_ne!(
+            db.log_offset(log_path.to_str().unwrap()).unwrap(),
+            Some(content.len() as i64)
+        );
+    }
+
+    while !daemon.latest_log_is_caught_up().unwrap() {
+        daemon.ingest_logs().unwrap();
+    }
+    let db = Db::open(&db_path).unwrap();
+    for (path, expected_instance, expected_world_name) in [
+        (&first_photo, "11111~region(jp)", "First World"),
+        (&second_photo, "22222~region(us)", "Second World"),
+    ] {
+        let photo = db.photo_by_path(path.to_str().unwrap()).unwrap().unwrap();
+        let context = db.photo_context(photo.id).unwrap().expect("photo linked");
+        let expected_session = db
+            .session_at(photo.captured_at_utc)
+            .unwrap()
+            .expect("capture-time session");
+        assert_eq!(context.session_id, Some(expected_session.id));
+        assert_eq!(context.instance_id.as_deref(), Some(expected_instance));
+        assert_eq!(context.world_name.as_deref(), Some(expected_world_name));
+    }
+}
+
+#[test]
 fn trailing_partial_log_line_is_ingested_after_it_completes() {
     let dir = tempfile::tempdir().unwrap();
     let mut daemon = test_daemon(&dir);
@@ -428,6 +596,143 @@ fn trailing_partial_log_line_is_ingested_after_it_completes() {
     let players = db.players_at(session.id, player_at + 1).unwrap();
     assert_eq!(players.len(), 1);
     assert_eq!(players[0].display_name, "Mio");
+}
+
+#[test]
+fn unread_log_blocks_photo_linking_until_ingestion_catches_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut daemon = test_daemon(&dir);
+    let photo_dir = dir.path().join("photos");
+    let photo_path = photo_dir.join("VRChat_2026-10-21_21-24-00.000_4x3.png");
+    write_photo(&photo_path);
+    let log_path = dir.path().join("logs/output_log_2026-10-21_21-00-00.txt");
+    let join = "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)";
+    let after_photo = "2026.10.21 21:24:30 Debug      -  [Behaviour] OnPlayerJoined X (usr_x)";
+    std::fs::write(&log_path, "unread line\n").unwrap();
+
+    {
+        let db = daemon.db.lock().unwrap();
+        let world = db.upsert_world("wrld_test", None, None).unwrap();
+        let join_at = vrc_photon_core::log_parser::parse_line(join)
+            .unwrap()
+            .timestamp_utc();
+        let after_at = vrc_photon_core::log_parser::parse_line(after_photo)
+            .unwrap()
+            .timestamp_utc();
+        let session = db
+            .create_session(
+                log_path.to_str().unwrap(),
+                join_at,
+                world,
+                Some("12345~region(jp)"),
+            )
+            .unwrap();
+        db.update_session_observed_until(session, after_at).unwrap();
+    }
+
+    daemon.scan_photos().unwrap();
+    {
+        let db = daemon.db.lock().unwrap();
+        let photo = db
+            .photo_by_path(photo_path.to_str().unwrap())
+            .unwrap()
+            .unwrap();
+        assert!(
+            db.photo_context(photo.id).unwrap().is_none(),
+            "an unread log must block linking during the scan"
+        );
+    }
+
+    daemon.ingest_logs().unwrap();
+    let db = daemon.db.lock().unwrap();
+    let photo = db
+        .photo_by_path(photo_path.to_str().unwrap())
+        .unwrap()
+        .unwrap();
+    assert!(db.photo_context(photo.id).unwrap().is_some());
+}
+
+#[test]
+fn latest_log_is_caught_up_requires_offset_to_match_file_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut daemon = test_daemon(&dir);
+    let log_path = dir.path().join("logs/output_log_2026-10-21_21-00-00.txt");
+    let join = "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)";
+    std::fs::write(&log_path, format!("{join}\npart")).unwrap();
+
+    assert!(!daemon.latest_log_is_caught_up().unwrap());
+    daemon.ingest_logs().unwrap();
+    assert!(!daemon.latest_log_is_caught_up().unwrap());
+
+    let mut file = File::options().append(true).open(&log_path).unwrap();
+    writeln!(file).unwrap();
+    drop(file);
+    daemon.ingest_logs().unwrap();
+    assert!(daemon.latest_log_is_caught_up().unwrap());
+
+    std::fs::write(&log_path, "short\n").unwrap();
+    assert!(!daemon.latest_log_is_caught_up().unwrap());
+    daemon.ingest_logs().unwrap();
+    assert!(daemon.latest_log_is_caught_up().unwrap());
+
+    std::fs::write(&log_path, "").unwrap();
+    assert!(!daemon.latest_log_is_caught_up().unwrap());
+    daemon.ingest_logs().unwrap();
+    assert!(daemon.latest_log_is_caught_up().unwrap());
+}
+
+#[test]
+fn truncating_log_closes_open_sessions_before_rereading() {
+    for rewrite in [
+        "2026.10.21 21:25:00 Debug      -  [Behaviour] unrelated event\n",
+        "2026.10.21 21:25:12 Debug      -  [Behaviour] Joining wrld_next:22222~region(us)\n",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut daemon = test_daemon(&dir);
+        let photo_dir = dir.path().join("photos");
+        let photo_path = photo_dir.join("VRChat_2026-10-21_21-24-30.000_4x3.png");
+        write_photo(&photo_path);
+        let log_path = dir.path().join("logs/output_log_2026-10-21_21-00-00.txt");
+        let join =
+            "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)";
+        let after_photo = "2026.10.21 21:24:00 Debug      -  [Behaviour] OnPlayerJoined X (usr_x)";
+        std::fs::write(&log_path, format!("{join}\n{after_photo}\n")).unwrap();
+        daemon.ingest_logs().unwrap();
+        daemon.scan_photos().unwrap();
+
+        let old_session = {
+            let db = daemon.db.lock().unwrap();
+            let photo = db
+                .photo_by_path(photo_path.to_str().unwrap())
+                .unwrap()
+                .unwrap();
+            assert!(db.photo_context(photo.id).unwrap().is_none());
+            let session = db.session_at(photo.captured_at_utc).unwrap().unwrap();
+            assert!(session.ended_at.is_none());
+            session.id
+        };
+
+        std::fs::write(&log_path, rewrite).unwrap();
+        daemon.ingest_logs().unwrap();
+
+        {
+            let db = daemon.db.lock().unwrap();
+            let old = db.session_by_id(old_session).unwrap().unwrap();
+            assert!(
+                old.ended_at.is_some(),
+                "truncation must close the old open session"
+            );
+            let photo = db
+                .photo_by_path(photo_path.to_str().unwrap())
+                .unwrap()
+                .unwrap();
+            assert!(
+                db.photo_context(photo.id).unwrap().is_some(),
+                "the photo should link after truncation catch-up"
+            );
+        }
+        assert!(daemon.latest_log_is_caught_up().unwrap());
+    }
 }
 
 #[test]
@@ -851,6 +1156,7 @@ fn poll_commands_relink_dispatches_linking_without_run_once() {
             "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)",
             "2026.10.21 21:23:13 Debug      -  [Behaviour] Joining or Creating Room: Test World",
             "2026.10.21 21:23:20 Debug      -  [Behaviour] OnPlayerJoined Mio (usr_a)",
+            "2026.10.21 21:24:30 Debug      -  [Behaviour] unrelated event",
         ] {
             ingestor.ingest_line(&db, line).unwrap();
         }
@@ -969,6 +1275,7 @@ fn rescan_command_retries_a_photo_in_link_backoff() {
         for line in [
             "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)",
             "2026.10.21 21:23:13 Debug      -  [Behaviour] Joining or Creating Room: Test World",
+            "2026.10.21 21:24:30 Debug      -  [Behaviour] unrelated event",
         ] {
             ingestor.ingest_line(&db, line).unwrap();
         }
@@ -1011,6 +1318,7 @@ fn relog_command_retries_a_photo_in_link_backoff() {
         concat!(
             "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)\n",
             "2026.10.21 21:23:13 Debug      -  [Behaviour] Joining or Creating Room: Test World\n",
+            "2026.10.21 21:24:30 Debug      -  [Behaviour] unrelated event\n",
         ),
     )
     .unwrap();
@@ -1244,6 +1552,7 @@ fn end_to_end_scan_log_and_link() {
         "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)\n",
         "2026.10.21 21:23:13 Debug      -  [Behaviour] Joining or Creating Room: Test World\n",
         "2026.10.21 21:23:20 Debug      -  [Behaviour] OnPlayerJoined Mio (usr_a)\n",
+        "2026.10.21 21:24:30 Debug      -  [Behaviour] unrelated event\n",
     );
     std::fs::write(&log_path, log).unwrap();
 
@@ -6660,6 +6969,7 @@ fn auto_send_runs_after_linking_for_new_photos() {
         concat!(
             "2026.10.21 21:23:12 Debug      -  [Behaviour] Joining wrld_test:12345~region(jp)\n",
             "2026.10.21 21:23:13 Debug      -  [Behaviour] Joining or Creating Room: Test World\n",
+            "2026.10.21 21:26:00 Debug      -  [Behaviour] unrelated event\n",
         ),
     )
     .unwrap();

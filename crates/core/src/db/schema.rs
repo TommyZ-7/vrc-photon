@@ -1,5 +1,5 @@
 /// Highest schema version this build understands.
-pub(crate) const SCHEMA_VERSION: i64 = 1;
+pub(crate) const SCHEMA_VERSION: i64 = 2;
 
 /// Schema version created by [`SCHEMA_V1`].
 pub(crate) const SCHEMA_BASE_VERSION: i64 = 1;
@@ -476,8 +476,10 @@ pub(crate) struct Migration {
 }
 
 /// Ordered one-version-at-a-time migrations above [`SCHEMA_BASE_VERSION`].
-/// 1.0.0 時点では 0 件。
-pub(crate) const MIGRATIONS: &[Migration] = &[];
+pub(crate) const MIGRATIONS: &[Migration] = &[Migration {
+    version: 2,
+    sql: "ALTER TABLE sessions ADD COLUMN observed_until INTEGER;",
+}];
 
 use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 

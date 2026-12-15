@@ -58,13 +58,19 @@ fn line_regex() -> &'static Regex {
     })
 }
 
-/// Parses one line from `output_log_*.txt`.
-pub fn parse_line(line: &str) -> Option<LogEvent> {
+/// Parses the timestamp and message from a VRChat log line.
+fn parse_header(line: &str) -> Option<(i64, &str)> {
     let caps = line_regex().captures(line)?;
     let naive =
         NaiveDateTime::parse_from_str(caps.name("ts")?.as_str(), "%Y.%m.%d %H:%M:%S").ok()?;
     let stamp = time::from_naive(naive)?;
     let message = caps.name("msg")?.as_str().trim();
+    Some((stamp.utc, message))
+}
+
+/// Parses one line from `output_log_*.txt`.
+pub fn parse_line(line: &str) -> Option<LogEvent> {
+    let (timestamp_utc, message) = parse_header(line)?;
 
     if let Some(location) = message.strip_prefix("Joining wrld_") {
         let location = format!("wrld_{location}");
@@ -73,7 +79,7 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
             None => (location, None),
         };
         return Some(LogEvent::WorldJoin {
-            timestamp_utc: stamp.utc,
+            timestamp_utc,
             world_id,
             instance_id,
         });
@@ -83,7 +89,7 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
         let name = name.trim();
         if !name.is_empty() {
             return Some(LogEvent::WorldNameHint {
-                timestamp_utc: stamp.utc,
+                timestamp_utc,
                 name: name.to_string(),
             });
         }
@@ -91,7 +97,7 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
 
     if let Some((user_id, display_name)) = parse_player(message, "OnPlayerJoined ") {
         return Some(LogEvent::PlayerJoined {
-            timestamp_utc: stamp.utc,
+            timestamp_utc,
             user_id,
             display_name,
         });
@@ -99,16 +105,14 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
 
     if let Some((user_id, display_name)) = parse_player(message, "OnPlayerLeft ") {
         return Some(LogEvent::PlayerLeft {
-            timestamp_utc: stamp.utc,
+            timestamp_utc,
             user_id,
             display_name,
         });
     }
 
     if message == "Unloading scenes" {
-        return Some(LogEvent::WorldLeave {
-            timestamp_utc: stamp.utc,
-        });
+        return Some(LogEvent::WorldLeave { timestamp_utc });
     }
 
     None
@@ -186,11 +190,16 @@ impl LogIngestor {
 
     /// Applies one line. Returns true when the line was a recognized event.
     pub fn ingest_line(&mut self, db: &Db, line: &str) -> Result<bool> {
-        let Some(event) = parse_line(line) else {
-            return Ok(false);
-        };
-        self.apply(db, event)?;
-        Ok(true)
+        let timestamp = parse_header(line).map(|(timestamp, _)| timestamp);
+        let event = parse_line(line);
+        let recognized = event.is_some();
+        if let Some(event) = event {
+            self.apply(db, event)?;
+        }
+        if let (Some(session_id), Some(timestamp)) = (self.session_id, timestamp) {
+            db.update_session_observed_until(session_id, timestamp)?;
+        }
+        Ok(recognized)
     }
 
     pub fn apply(&mut self, db: &Db, event: LogEvent) -> Result<()> {
@@ -418,6 +427,47 @@ mod tests {
             LogIngestor::resume_from_db(&db, "log.txt", session)
                 .unwrap()
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn timestamped_lines_advance_the_open_session_observed_until() {
+        let db = Db::open_in_memory().unwrap();
+        let mut ingestor = LogIngestor::new("log.txt");
+        ingestor.ingest_line(&db, JOIN).unwrap();
+        let session = ingestor.session_id().unwrap();
+        let joined = parse_line(JOIN).unwrap().timestamp_utc();
+        assert_eq!(db.session_observed_until(session).unwrap(), Some(joined));
+
+        let later = "2026.10.21 21:23:25 Debug      -  [Behaviour] unrelated event";
+        assert!(!ingestor.ingest_line(&db, later).unwrap());
+        let later_at =
+            parse_line("2026.10.21 21:23:25 Debug      -  [Behaviour] OnPlayerJoined X (usr_x)")
+                .unwrap()
+                .timestamp_utc();
+        assert_eq!(db.session_observed_until(session).unwrap(), Some(later_at));
+
+        ingestor.ingest_line(&db, P1).unwrap();
+        assert_eq!(
+            db.session_observed_until(session).unwrap(),
+            Some(joined.max(later_at))
+        );
+    }
+
+    #[test]
+    fn world_join_starts_new_session_observed_range_at_join_time() {
+        let db = Db::open_in_memory().unwrap();
+        let mut ingestor = LogIngestor::new("log.txt");
+        ingestor.ingest_line(&db, JOIN).unwrap();
+        let first = ingestor.session_id().unwrap();
+        let second_join =
+            "2026.10.21 21:24:12 Debug      -  [Behaviour] Joining wrld_next:999~region(jp)";
+        ingestor.ingest_line(&db, second_join).unwrap();
+        let second = ingestor.session_id().unwrap();
+        assert_ne!(first, second);
+        assert_eq!(
+            db.session_observed_until(second).unwrap(),
+            Some(parse_line(second_join).unwrap().timestamp_utc())
         );
     }
 
