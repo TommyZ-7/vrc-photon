@@ -70,10 +70,10 @@ gpui-component = { git = "https://github.com/TommyZ-7/gpui-kit", rev = "1fa17497
 # Fork-only patches for #537 (1536x1536 atlas), #579 (BC7 texture arrays) and
 # RGBA8 texture arrays, plus Windows polychrome upload fixes.
 # Branch: vrc-0.1.23-atlas-1536.
-gpui-fast = { git = "https://github.com/TommyZ-7/gpui-fast", rev = "e5d4168685c72587bd7b7f836cb99c6027a236c2" }
-gpui-fast-wgpu = { git = "https://github.com/TommyZ-7/gpui-fast", rev = "e5d4168685c72587bd7b7f836cb99c6027a236c2" }
-gpui-fast-windows = { git = "https://github.com/TommyZ-7/gpui-fast", rev = "e5d4168685c72587bd7b7f836cb99c6027a236c2" }
-gpui-fast-d3d11 = { git = "https://github.com/TommyZ-7/gpui-fast", rev = "e5d4168685c72587bd7b7f836cb99c6027a236c2" }
+gpui-fast = { git = "https://github.com/TommyZ-7/gpui-fast", rev = "de1d1e1876770b5276640574ff1ba5948a042c86" }
+gpui-fast-wgpu = { git = "https://github.com/TommyZ-7/gpui-fast", rev = "de1d1e1876770b5276640574ff1ba5948a042c86" }
+gpui-fast-windows = { git = "https://github.com/TommyZ-7/gpui-fast", rev = "de1d1e1876770b5276640574ff1ba5948a042c86" }
+gpui-fast-d3d11 = { git = "https://github.com/TommyZ-7/gpui-fast", rev = "de1d1e1876770b5276640574ff1ba5948a042c86" }
 
 # Thin LTO keeps cross-crate inlining (image decode, SQLite boundary) while
 # staying far cheaper to build than fat LTO. One codegen unit trades build

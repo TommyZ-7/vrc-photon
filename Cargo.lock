@@ -2532,7 +2532,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast"
 version = "0.1.23"
-source = "git+https://github.com/TommyZ-7/gpui-fast?rev=e5d4168685c72587bd7b7f836cb99c6027a236c2#e5d4168685c72587bd7b7f836cb99c6027a236c2"
+source = "git+https://github.com/TommyZ-7/gpui-fast?rev=de1d1e1876770b5276640574ff1ba5948a042c86#de1d1e1876770b5276640574ff1ba5948a042c86"
 dependencies = [
  "accesskit 0.25.2",
  "anyhow",
@@ -2634,7 +2634,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast-d3d11"
 version = "0.1.23"
-source = "git+https://github.com/TommyZ-7/gpui-fast?rev=e5d4168685c72587bd7b7f836cb99c6027a236c2#e5d4168685c72587bd7b7f836cb99c6027a236c2"
+source = "git+https://github.com/TommyZ-7/gpui-fast?rev=de1d1e1876770b5276640574ff1ba5948a042c86#de1d1e1876770b5276640574ff1ba5948a042c86"
 dependencies = [
  "anyhow",
  "etagere 0.3.1",
@@ -2830,7 +2830,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast-wgpu"
 version = "0.1.23"
-source = "git+https://github.com/TommyZ-7/gpui-fast?rev=e5d4168685c72587bd7b7f836cb99c6027a236c2#e5d4168685c72587bd7b7f836cb99c6027a236c2"
+source = "git+https://github.com/TommyZ-7/gpui-fast?rev=de1d1e1876770b5276640574ff1ba5948a042c86#de1d1e1876770b5276640574ff1ba5948a042c86"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2858,7 +2858,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast-windows"
 version = "0.1.23"
-source = "git+https://github.com/TommyZ-7/gpui-fast?rev=e5d4168685c72587bd7b7f836cb99c6027a236c2#e5d4168685c72587bd7b7f836cb99c6027a236c2"
+source = "git+https://github.com/TommyZ-7/gpui-fast?rev=de1d1e1876770b5276640574ff1ba5948a042c86#de1d1e1876770b5276640574ff1ba5948a042c86"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_windows 0.35.3",
