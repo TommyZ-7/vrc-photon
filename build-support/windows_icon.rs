@@ -30,9 +30,10 @@ pub fn embed() {
     std::fs::write(&rc, format!("1 ICON \"{icon_path}\"\n"))
         .expect("cannot write the Windows resource script");
 
-    // gpui-pre links the RT_MANIFEST resource, so this script only contributes
-    // the icon; an embedded manifest would duplicate it. The icon is required
-    // for release builds, so a missing resource compiler must fail the build.
+    // gpui-fast-windows embeds the Windows application manifest, so this
+    // script only contributes the icon; embedding another manifest here would
+    // duplicate it. The icon is required for release builds, so a missing
+    // resource compiler must fail the build.
     embed_resource::compile(&rc, embed_resource::NONE)
         .manifest_required()
         .expect("cannot embed the application icon");

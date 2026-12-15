@@ -677,7 +677,7 @@ impl App {
                 let id = id.to_string();
                 let name = profile.name.clone();
                 let panel_deep = self.palette.panel_deep;
-                window.open_alert_dialog(cx, move |alert, _, _| {
+                let _ = window.open_alert_dialog(cx, move |alert, _, _| {
                     let entity = entity.clone();
                     let id = id.clone();
                     alert
@@ -822,7 +822,7 @@ impl App {
         };
         let entity = cx.entity();
         let panel_deep = self.palette.panel_deep;
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        let _ = window.open_alert_dialog(cx, move |alert, _, _| {
             let entity = entity.clone();
             let description = description.clone();
             alert

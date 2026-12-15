@@ -893,7 +893,7 @@ impl App {
         match confirmation {
             DeletionConfirmation::Simple => {
                 let entity = cx.entity();
-                window.open_alert_dialog(cx, move |alert, _, _| {
+                let _ = window.open_alert_dialog(cx, move |alert, _, _| {
                     let entity = entity.clone();
                     let ids = ids.clone();
                     alert
@@ -916,7 +916,7 @@ impl App {
                 let warning_lines = deletion_warning_lines(&summary);
                 let heading = deletion_warning_heading(summary.affected_photos, count);
                 let entity = cx.entity();
-                window.open_alert_dialog(cx, move |alert, _, _| {
+                let _ = window.open_alert_dialog(cx, move |alert, _, _| {
                     let entity = entity.clone();
                     let ids = ids.clone();
                     let lines = warning_lines.clone();
@@ -977,7 +977,7 @@ impl App {
         let entity = cx.entity();
         let p = self.palette;
         let panel_deep = p.panel_deep;
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        let _ = window.open_alert_dialog(cx, move |alert, _, _| {
             let retry_entity = entity.clone();
             let retry_ids = ids.clone();
             let unknown = tr!("photos.delete.unavailable.count_unknown");
